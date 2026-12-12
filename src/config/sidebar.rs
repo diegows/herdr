@@ -427,7 +427,12 @@ pub struct AgentsSidebarConfig {
     #[serde(default, deserialize_with = "deserialize_rows_by_agent")]
     pub rows_by_agent: BTreeMap<String, AgentSidebarRows>,
     pub row_gap: u16,
-    /// Agents kept at the top of the panel when `agent_panel_sort = "pinned"`,
+    /// Agent panel order; overrides `[ui] agent_panel_sort` when set. Lives
+    /// here so `"pinned"` only reaches builds that know it: other Herdr
+    /// builds ignore this unknown key and keep `agent_panel_sort`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<crate::config::AgentPanelSortConfig>,
+    /// Agents kept at the top of the panel when the sort is `"pinned"`,
     /// in this order. Each entry is `tab`, `workspace/tab` or
     /// `machine/workspace/tab`; segments match labels case-insensitively and
     /// `*` matches any label.
@@ -457,6 +462,7 @@ impl Default for AgentsSidebarConfig {
             ],
             rows_by_agent: BTreeMap::new(),
             row_gap: DEFAULT_SIDEBAR_ROW_GAP,
+            sort: None,
             pinned: Vec::new(),
         }
     }

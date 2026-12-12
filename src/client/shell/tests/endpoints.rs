@@ -2889,7 +2889,7 @@ fn pinned_sort_puts_pins_then_attention_then_most_recently_focused() {
     use crate::api::schema::AgentStatus;
 
     let mut config = Config::default();
-    config.ui.agent_panel_sort = crate::config::AgentPanelSortConfig::Pinned;
+    config.ui.sidebar.agents.sort = Some(crate::config::AgentPanelSortConfig::Pinned);
     config.ui.sidebar.agents.pinned = vec!["Local/batuta/radar".into(), "ctl".into()];
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
     let agents = [

@@ -1024,6 +1024,36 @@ agent_panel_sort = "priority"
     }
 
     #[test]
+    fn sidebar_agents_sort_and_pins_parse() {
+        let loaded = load_live_config_from_str(
+            r#"
+[ui]
+agent_panel_sort = "priority"
+
+[ui.sidebar]
+minimal = true
+
+[ui.sidebar.agents]
+sort = "pinned"
+pinned = ["ai-wks/batuta/radar", "ctl"]
+
+[keys]
+global_menu = "prefix+m"
+"#,
+        )
+        .unwrap();
+
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        let ui = &loaded.config.ui;
+        assert!(ui.sidebar.minimal);
+        assert_eq!(
+            ui.sidebar.agents.sort,
+            Some(super::super::AgentPanelSortConfig::Pinned)
+        );
+        assert_eq!(ui.sidebar.agents.pinned, ["ai-wks/batuta/radar", "ctl"]);
+    }
+
+    #[test]
     fn load_live_config_discards_ignored_keys_from_an_invalid_section() {
         let loaded = load_live_config_from_str(
             r#"
