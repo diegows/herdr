@@ -2925,6 +2925,29 @@ fn pinned_sort_puts_pins_then_attention_then_most_recently_focused() {
 }
 
 #[test]
+fn focus_pinned_agent_targets_the_earliest_pin_entry() {
+    use crate::api::schema::AgentStatus;
+
+    let mut config = Config::default();
+    config.ui.sidebar.agents.sort = Some(crate::config::AgentPanelSortConfig::Pinned);
+    config.ui.sidebar.agents.pinned = vec!["radar".into(), "ctl".into()];
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    state.set_snapshot(Box::new(pinned_sort_snapshot(&[
+        ("ctl", AgentStatus::Idle, 1),
+        ("blocked", AgentStatus::Blocked, 2),
+        ("radar", AgentStatus::Idle, 3),
+    ])));
+    assert_eq!(state.first_pinned_agent_index(), Some(0));
+
+    // Without the pinned sort the pinned agent sits elsewhere; still found.
+    state.config.agent_panel_sort = crate::config::AgentPanelSortConfig::Spaces;
+    assert_eq!(state.first_pinned_agent_index(), Some(2));
+
+    state.config.agents.pinned.clear();
+    assert_eq!(state.first_pinned_agent_index(), None);
+}
+
+#[test]
 fn pin_patterns_match_tab_workspace_and_machine_segments() {
     use super::super::agent_sidebar::pin_rank;
 
@@ -2956,6 +2979,7 @@ fn minimal_sidebar_drops_titles_footer_and_sort_toggle() {
 
     let mut config = Config::default();
     config.ui.sidebar.minimal = true;
+    config.ui.sidebar.agents.pinned = vec!["alpha".into()];
     config.ui.sidebar.spaces.rows = vec![vec![
         crate::config::SpaceSidebarToken::StateIcon,
         crate::config::SpaceSidebarToken::Workspace,
@@ -2996,6 +3020,8 @@ fn minimal_sidebar_drops_titles_footer_and_sort_toggle() {
         assert!(!text.contains(gone), "{gone:?} still drawn:\n{text}");
     }
     assert!(text.contains("alpha"));
+    let pinned_line = text.lines().find(|line| line.contains("alpha")).unwrap();
+    assert!(pinned_line.starts_with('⚑'), "{pinned_line:?}");
     assert_eq!(state.hits.agent_sort_toggle, Rect::default());
     assert_eq!(state.hits.global_launcher, Rect::default());
     // The workspace list is fitted: Local + 1 workspace + Build + 1 workspace,

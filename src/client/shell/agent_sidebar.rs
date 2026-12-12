@@ -14,6 +14,7 @@ pub(super) struct AgentRow {
     pub(super) pane_id: String,
     pub(super) status: crate::api::schema::AgentStatus,
     pub(super) focused: bool,
+    pub(super) pinned: bool,
     pub(super) rows: Vec<Vec<crate::ui::ResolvedToken>>,
 }
 
@@ -406,6 +407,7 @@ pub(super) fn agent_row(
         pane_id: agent.pane_id.clone(),
         status: agent.agent_status,
         focused: agent.focused,
+        pinned: agent_pin_rank(snapshot, agent, &config.agents.pinned, machine).is_some(),
         rows,
     })
 }
@@ -462,6 +464,17 @@ pub(super) fn render_agent_row(
             Rect::new(rect.x, rect.y + index as u16, rect.width, 1),
             buffer,
         );
+        if index == 0 && row.pinned && !config.agents.pin_marker.is_empty() {
+            // The first line's one-column indent holds the pin marker.
+            put_text(
+                buffer,
+                rect.x,
+                rect.y,
+                1,
+                &config.agents.pin_marker,
+                row_style.fg(palette.accent),
+            );
+        }
     }
 }
 

@@ -67,6 +67,7 @@ pub(crate) enum KeybindAction {
     Help,
     Settings,
     GlobalMenu,
+    FocusPinnedAgent,
     ReloadConfig,
     OpenNotificationTarget,
     Detach,
@@ -100,6 +101,10 @@ pub(crate) fn resolve_non_indexed_action(
         (&keybinds.help, KeybindAction::Help),
         (&keybinds.settings, KeybindAction::Settings),
         (&keybinds.global_menu, KeybindAction::GlobalMenu),
+        (
+            &keybinds.focus_pinned_agent,
+            KeybindAction::FocusPinnedAgent,
+        ),
         (&keybinds.workspace_picker, KeybindAction::WorkspacePicker),
         (&keybinds.new_workspace, KeybindAction::NewWorkspace),
         (&keybinds.new_worktree, KeybindAction::NewWorktree),

@@ -525,3 +525,50 @@ pub(super) fn selected_navigator_target(
 ) -> Option<ClientNavigatorTarget> {
     navigator_selected_index(rows, navigator).map(|index| rows[index].target.clone())
 }
+
+impl ClientShellState {
+    /// Index, in the list `FocusAgent(n)` navigates, of the agent matching the
+    /// earliest `[ui.sidebar.agents] pinned` entry.
+    pub(super) fn first_pinned_agent_index(&self) -> Option<usize> {
+        let pinned = &self.config.agents.pinned;
+        if pinned.is_empty() {
+            return None;
+        }
+        if self.multi_endpoint_active() {
+            return aggregate_agent_rows(&self.endpoints, &self.active_endpoint_id, &self.config)
+                .into_iter()
+                .filter(|row| !row.endpoint.stale())
+                .enumerate()
+                .filter_map(|(index, row)| {
+                    super::agent_sidebar::agent_pin_rank(
+                        row.endpoint.snapshot,
+                        row.agent,
+                        pinned,
+                        Some(row.endpoint.label),
+                    )
+                    .map(|rank| (rank, index))
+                })
+                .min()
+                .map(|(_, index)| index);
+        }
+        let snapshot = self.snapshot.as_deref()?;
+        let focus = self
+            .endpoints
+            .iter()
+            .find(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
+            .map(|endpoint| &endpoint.agent_focus_recency);
+        super::agent_sidebar::ordered_agent_pane_ids(snapshot, &self.config, focus)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, pane_id)| {
+                let agent = snapshot
+                    .agents
+                    .iter()
+                    .find(|agent| agent.pane_id == pane_id)?;
+                super::agent_sidebar::agent_pin_rank(snapshot, agent, pinned, None)
+                    .map(|rank| (rank, index))
+            })
+            .min()
+            .map(|(_, index)| index)
+    }
+}

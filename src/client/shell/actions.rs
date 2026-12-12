@@ -57,6 +57,17 @@ impl ClientShellState {
                     outcome.repaint = true;
                     return;
                 }
+                if action == crate::input::KeybindAction::FocusPinnedAgent {
+                    if let Some(index) = self.first_pinned_agent_index() {
+                        self.record_binding(
+                            crate::input::KeybindMatch::Action(
+                                crate::input::KeybindAction::FocusAgent(index),
+                            ),
+                            outcome,
+                        );
+                    }
+                    return;
+                }
                 if action == crate::input::KeybindAction::GlobalMenu {
                     self.toggle_global_menu();
                     outcome.repaint = true;

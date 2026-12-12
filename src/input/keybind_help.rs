@@ -84,6 +84,10 @@ pub(crate) fn keybind_help_groups(
                 entry(binding_label(&keybinds.help), "keybinds"),
                 entry(binding_label(&keybinds.settings), "settings"),
                 entry(binding_label(&keybinds.global_menu), "menu"),
+                entry(
+                    binding_label(&keybinds.focus_pinned_agent),
+                    "first pinned agent",
+                ),
                 entry(binding_label(&keybinds.detach), "detach"),
                 entry(binding_label(&keybinds.reload_config), "reload config"),
                 entry(

@@ -147,6 +147,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # help = "prefix+?"
 # settings = "prefix+s"
 # global_menu = "prefix+m"
+# focus_pinned_agent = ""  # optional, e.g. "prefix+a"
 # detach = "prefix+q"
 # reload_config = "prefix+shift+r"
 # open_notification_target = "prefix+o"
