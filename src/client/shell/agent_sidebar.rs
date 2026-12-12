@@ -80,6 +80,7 @@ pub(super) fn needs_attention(status: crate::api::schema::AgentStatus) -> bool {
 pub(super) fn ordered_agent_pane_ids(
     snapshot: &ClientShellSnapshot,
     config: &ClientShellConfig,
+    focus_recency: Option<&HashMap<String, u64>>,
 ) -> Vec<String> {
     let sort = config.agent_panel_sort;
     if snapshot.agent_view_label.is_some() {
@@ -104,17 +105,22 @@ pub(super) fn ordered_agent_pane_ids(
             )
         });
     } else if sort == crate::config::AgentPanelSortConfig::Pinned {
-        // Without client focus history here, the rest fall back to the most
-        // recent state change.
+        // The rest go by most recently focused, then by the newest state
+        // change for agents not focused since this client started.
+        let focused_at = |agent: &crate::protocol::ClientShellAgent| {
+            focus_recency
+                .and_then(|recency| recency.get(&agent.pane_id).copied())
+                .unwrap_or_default()
+        };
         agents.sort_by_key(|agent| {
             let attention = needs_attention(agent.agent_status);
             (
                 agent_pin_rank(snapshot, agent, &config.agents.pinned, None).unwrap_or(usize::MAX),
                 !attention,
                 std::cmp::Reverse(if attention {
-                    status_priority(agent.agent_status)
+                    (status_priority(agent.agent_status), 0)
                 } else {
-                    0
+                    (0, focused_at(agent))
                 }),
                 std::cmp::Reverse(agent.state_change_seq),
             )
@@ -130,6 +136,7 @@ pub(super) fn render_agent_panel(
     buffer: &mut Buffer,
     area: Rect,
     snapshot: &ClientShellSnapshot,
+    focus_recency: Option<&HashMap<String, u64>>,
     config: &ClientShellConfig,
     agent_scroll: &mut usize,
     hits: &mut ShellHitMap,
@@ -144,7 +151,7 @@ pub(super) fn render_agent_panel(
         return;
     }
 
-    let rows = agent_rows(snapshot, config, None);
+    let rows = agent_rows(snapshot, focus_recency, config, None);
     render_agent_list(
         buffer,
         area,
@@ -320,10 +327,11 @@ pub(super) fn render_agent_list<T>(
 
 pub(super) fn agent_rows(
     snapshot: &ClientShellSnapshot,
+    focus_recency: Option<&HashMap<String, u64>>,
     config: &ClientShellConfig,
     machine: Option<&str>,
 ) -> Vec<AgentRow> {
-    ordered_agent_pane_ids(snapshot, config)
+    ordered_agent_pane_ids(snapshot, config, focus_recency)
         .into_iter()
         .filter_map(|pane_id| agent_row(snapshot, &pane_id, config, machine))
         .collect()

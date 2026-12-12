@@ -896,13 +896,27 @@ impl ClientShellState {
 
         match action {
             KeybindAction::FocusAgent(index) => {
-                let agents = super::agent_sidebar::ordered_agent_pane_ids(snapshot, &self.config);
+                let agents = super::agent_sidebar::ordered_agent_pane_ids(
+                    snapshot,
+                    &self.config,
+                    self.endpoints
+                        .iter()
+                        .find(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
+                        .map(|endpoint| &endpoint.agent_focus_recency),
+                );
                 Some(Method::PaneFocus(PaneTarget {
                     pane_id: agents.get(index)?.clone(),
                 }))
             }
             KeybindAction::PreviousAgent | KeybindAction::NextAgent => {
-                let agents = super::agent_sidebar::ordered_agent_pane_ids(snapshot, &self.config);
+                let agents = super::agent_sidebar::ordered_agent_pane_ids(
+                    snapshot,
+                    &self.config,
+                    self.endpoints
+                        .iter()
+                        .find(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
+                        .map(|endpoint| &endpoint.agent_focus_recency),
+                );
                 if agents.is_empty() {
                     return None;
                 }
