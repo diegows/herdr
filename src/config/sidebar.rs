@@ -439,7 +439,7 @@ pub struct AgentsSidebarConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pinned: Vec<String>,
     /// Drawn in the first column of a pinned agent's first line, in the
-    /// accent colour. Empty for none.
+    /// accent colour. Empty for none. Default ">".
     pub pin_marker: String,
 }
 
@@ -467,7 +467,7 @@ impl Default for AgentsSidebarConfig {
             row_gap: DEFAULT_SIDEBAR_ROW_GAP,
             sort: None,
             pinned: Vec::new(),
-            pin_marker: "⚑".into(),
+            pin_marker: ">".into(),
         }
     }
 }

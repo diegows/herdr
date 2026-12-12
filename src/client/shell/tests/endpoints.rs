@@ -3021,10 +3021,28 @@ fn minimal_sidebar_drops_titles_footer_and_sort_toggle() {
     }
     assert!(text.contains("alpha"));
     let pinned_line = text.lines().find(|line| line.contains("alpha")).unwrap();
-    assert!(pinned_line.starts_with('⚑'), "{pinned_line:?}");
+    assert!(pinned_line.starts_with('>'), "{pinned_line:?}");
     assert_eq!(state.hits.agent_sort_toggle, Rect::default());
     assert_eq!(state.hits.global_launcher, Rect::default());
     // The workspace list is fitted: Local + 1 workspace + Build + 1 workspace,
     // then the divider line, then agents.
     assert_eq!(state.hits.agent_body.y, state.hits.workspace_body.y + 4 + 1);
+}
+
+#[test]
+fn search_agents_opens_the_navigator_ready_to_type() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(snapshot()));
+    let mut outcome = ClientShellInput::default();
+    state.record_binding(
+        crate::input::KeybindMatch::Action(crate::input::KeybindAction::SearchAgents),
+        &mut outcome,
+    );
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Navigator(ClientNavigatorOverlay {
+            search_focused: true,
+            ..
+        }))
+    ));
 }

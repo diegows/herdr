@@ -355,6 +355,7 @@ pub struct Keybinds {
     pub settings: ActionKeybinds,
     pub global_menu: ActionKeybinds,
     pub focus_pinned_agent: ActionKeybinds,
+    pub search_agents: ActionKeybinds,
     pub new_workspace: ActionKeybinds,
     pub new_worktree: ActionKeybinds,
     pub open_worktree: ActionKeybinds,
@@ -540,6 +541,7 @@ impl Config {
             settings: empty_action!(),
             global_menu: empty_action!(),
             focus_pinned_agent: empty_action!(),
+            search_agents: empty_action!(),
             new_workspace: empty_action!(),
             new_worktree: empty_action!(),
             open_worktree: empty_action!(),
@@ -671,6 +673,7 @@ impl Config {
             apply_action!(keybinds.settings, settings, source);
             apply_action!(keybinds.global_menu, global_menu, source);
             apply_action!(keybinds.focus_pinned_agent, focus_pinned_agent, source);
+            apply_action!(keybinds.search_agents, search_agents, source);
             apply_action!(keybinds.new_workspace, new_workspace, source);
             apply_action!(keybinds.new_worktree, new_worktree, source);
             apply_action!(keybinds.open_worktree, open_worktree, source);

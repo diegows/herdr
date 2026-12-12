@@ -349,6 +349,9 @@ pub struct KeysConfig {
     /// Focus the first pinned agent (`[ui.sidebar.agents] pinned`), on
     /// whichever machine it runs. Unset by default.
     pub focus_pinned_agent: BindingConfig,
+    /// Open the session navigator with its search box focused: type to find
+    /// an agent (or tab, workspace, directory) on any machine. Unset by default.
+    pub search_agents: BindingConfig,
     /// Create a new workspace. Default: "prefix+shift+n"
     pub new_workspace: BindingConfig,
     /// Create a Git worktree from the selected workspace. Default: "prefix+shift+g"
@@ -488,6 +491,7 @@ pub(crate) struct KeysConfigOverlay {
     settings: Option<BindingConfig>,
     global_menu: Option<BindingConfig>,
     focus_pinned_agent: Option<BindingConfig>,
+    search_agents: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     new_workspace: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -658,6 +662,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(settings);
         apply_field!(global_menu);
         apply_field!(focus_pinned_agent);
+        apply_field!(search_agents);
         apply_field!(new_workspace);
         apply_field!(new_worktree);
         apply_field!(open_worktree);
@@ -765,6 +770,7 @@ impl KeysConfig {
         copy_effective_action_field!(settings, keybinds.settings);
         copy_effective_action_field!(global_menu, keybinds.global_menu);
         copy_effective_action_field!(focus_pinned_agent, keybinds.focus_pinned_agent);
+        copy_effective_action_field!(search_agents, keybinds.search_agents);
         copy_effective_action_field!(new_workspace, keybinds.new_workspace);
         copy_effective_action_field!(new_worktree, keybinds.new_worktree);
         copy_effective_action_field!(open_worktree, keybinds.open_worktree);
@@ -1139,6 +1145,7 @@ impl Default for KeysConfig {
             settings: BindingConfig::one("prefix+s"),
             global_menu: BindingConfig::one("prefix+m"),
             focus_pinned_agent: BindingConfig::empty(),
+            search_agents: BindingConfig::empty(),
             new_workspace: BindingConfig::one("prefix+shift+n"),
             new_worktree: BindingConfig::one("prefix+shift+g"),
             open_worktree: BindingConfig::empty(),
