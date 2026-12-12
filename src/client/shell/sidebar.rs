@@ -127,7 +127,7 @@ pub(crate) fn render_collapsed_sidebar(
         detail_area.width,
         detail_area.height.saturating_sub(1),
     );
-    for (index, pane_id) in super::ordered_agent_pane_ids(snapshot, config.agent_panel_sort)
+    for (index, pane_id) in super::ordered_agent_pane_ids(snapshot, config)
         .into_iter()
         .take(detail_content.height as usize)
         .enumerate()
@@ -211,31 +211,7 @@ pub(crate) fn render_sidebar(
     } else {
         Rect::new(area.right().saturating_sub(1), area.y, 1, area.height)
     };
-    let (workspace_area, detail_area) =
-        crate::ui::expanded_sidebar_sections(area, state.sidebar_section_split);
-    hits.sidebar_section_divider =
-        crate::ui::sidebar_section_divider_rect(area, state.sidebar_section_split);
-    put_text(
-        buffer,
-        workspace_area.x,
-        workspace_area.y,
-        workspace_area.width,
-        " spaces",
-        Style::default()
-            .fg(palette.overlay0)
-            .add_modifier(Modifier::BOLD),
-    );
-
     let entries = workspace_entries(snapshot, state.collapsed_groups);
-    let body = Rect::new(
-        workspace_area.x,
-        workspace_area.y.saturating_add(WORKSPACE_HEADER_ROWS),
-        workspace_area.width,
-        workspace_area
-            .height
-            .saturating_sub(WORKSPACE_HEADER_ROWS + 1),
-    );
-    hits.workspace_body = body;
     let row_heights = entries
         .iter()
         .map(|entry| {
@@ -265,6 +241,41 @@ pub(crate) fn render_sidebar(
                 .map_or(0, |next| u16::from(!next.indented) * config.spaces.row_gap)
         })
         .collect::<Vec<_>>();
+    let (workspace_area, detail_area) = if config.sidebar_minimal {
+        let content = row_heights
+            .iter()
+            .chain(gaps.iter())
+            .fold(0u16, |total, rows| total.saturating_add(*rows));
+        hits.sidebar_section_divider = Rect::default();
+        crate::ui::fitted_sidebar_sections(area, content)
+    } else {
+        hits.sidebar_section_divider =
+            crate::ui::sidebar_section_divider_rect(area, state.sidebar_section_split);
+        crate::ui::expanded_sidebar_sections(area, state.sidebar_section_split)
+    };
+    let body = if config.sidebar_minimal {
+        workspace_area
+    } else {
+        put_text(
+            buffer,
+            workspace_area.x,
+            workspace_area.y,
+            workspace_area.width,
+            " spaces",
+            Style::default()
+                .fg(palette.overlay0)
+                .add_modifier(Modifier::BOLD),
+        );
+        Rect::new(
+            workspace_area.x,
+            workspace_area.y.saturating_add(WORKSPACE_HEADER_ROWS),
+            workspace_area.width,
+            workspace_area
+                .height
+                .saturating_sub(WORKSPACE_HEADER_ROWS + 1),
+        )
+    };
+    hits.workspace_body = body;
     let mut metrics = super::scroll::list_scroll_metrics(
         &row_heights,
         &gaps,
@@ -376,7 +387,12 @@ pub(crate) fn render_sidebar(
     }
 
     let footer_y = workspace_area.bottom().saturating_sub(1);
-    if config.mouse_capture {
+    if config.sidebar_minimal {
+        // No footer, but workspace drag-and-drop still uses its row as the
+        // bottom edge of the list.
+        hits.new_workspace = Rect::new(workspace_area.x, workspace_area.bottom(), 0, 0);
+    }
+    if config.mouse_capture && !config.sidebar_minimal {
         hits.new_workspace = Rect::new(
             workspace_area.x,
             footer_y,

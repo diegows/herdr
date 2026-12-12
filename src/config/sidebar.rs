@@ -427,6 +427,12 @@ pub struct AgentsSidebarConfig {
     #[serde(default, deserialize_with = "deserialize_rows_by_agent")]
     pub rows_by_agent: BTreeMap<String, AgentSidebarRows>,
     pub row_gap: u16,
+    /// Agents kept at the top of the panel when `agent_panel_sort = "pinned"`,
+    /// in this order. Each entry is `tab`, `workspace/tab` or
+    /// `machine/workspace/tab`; segments match labels case-insensitively and
+    /// `*` matches any label.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinned: Vec<String>,
 }
 
 impl AgentsSidebarConfig {
@@ -451,6 +457,7 @@ impl Default for AgentsSidebarConfig {
             ],
             rows_by_agent: BTreeMap::new(),
             row_gap: DEFAULT_SIDEBAR_ROW_GAP,
+            pinned: Vec::new(),
         }
     }
 }
@@ -478,6 +485,11 @@ impl Default for SpacesSidebarConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SidebarConfig {
+    /// Drop the section titles ("machines", "spaces", "agents"), the sort
+    /// toggle and the "new · menu" footer; size the workspace list to its
+    /// rows and give the agent list the rest. Open the menu with
+    /// `keys.global_menu` instead.
+    pub minimal: bool,
     pub agents: AgentsSidebarConfig,
     pub spaces: SpacesSidebarConfig,
 }

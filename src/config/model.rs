@@ -99,6 +99,9 @@ pub enum AgentPanelSortConfig {
     #[serde(alias = "workspaces")]
     Spaces,
     Priority,
+    /// Pinned agents (`[ui.sidebar.agents] pinned`) first, then agents that
+    /// need attention, then the rest by most recently focused.
+    Pinned,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -341,6 +344,8 @@ pub struct KeysConfig {
     pub help: BindingConfig,
     /// Open settings. Default: "prefix+s"
     pub settings: BindingConfig,
+    /// Open the global menu (settings, keybinds, reload, detach). Default: "prefix+m"
+    pub global_menu: BindingConfig,
     /// Create a new workspace. Default: "prefix+shift+n"
     pub new_workspace: BindingConfig,
     /// Create a Git worktree from the selected workspace. Default: "prefix+shift+g"
@@ -478,6 +483,7 @@ pub(crate) struct KeysConfigOverlay {
     help: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     settings: Option<BindingConfig>,
+    global_menu: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     new_workspace: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -646,6 +652,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
 
         apply_field!(help);
         apply_field!(settings);
+        apply_field!(global_menu);
         apply_field!(new_workspace);
         apply_field!(new_worktree);
         apply_field!(open_worktree);
@@ -751,6 +758,7 @@ impl KeysConfig {
         profile.prefix = Some(self.prefix.clone());
         copy_effective_action_field!(help, keybinds.help);
         copy_effective_action_field!(settings, keybinds.settings);
+        copy_effective_action_field!(global_menu, keybinds.global_menu);
         copy_effective_action_field!(new_workspace, keybinds.new_workspace);
         copy_effective_action_field!(new_worktree, keybinds.new_worktree);
         copy_effective_action_field!(open_worktree, keybinds.open_worktree);
@@ -1123,6 +1131,7 @@ impl Default for KeysConfig {
             prefix: BindingConfig::one("ctrl+b"),
             help: BindingConfig::one("prefix+?"),
             settings: BindingConfig::one("prefix+s"),
+            global_menu: BindingConfig::one("prefix+m"),
             new_workspace: BindingConfig::one("prefix+shift+n"),
             new_worktree: BindingConfig::one("prefix+shift+g"),
             open_worktree: BindingConfig::empty(),

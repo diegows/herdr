@@ -107,11 +107,22 @@ pub(crate) fn render_global_menu(
     let height = (items.len() as u16)
         .saturating_add(2)
         .min(screen.height.max(1));
-    let x = launcher
-        .right()
-        .saturating_sub(width)
-        .min(screen.right().saturating_sub(width));
-    let y = launcher.y.saturating_sub(height).max(screen.y);
+    // Opened from the keyboard with no launcher on screen (minimal sidebar,
+    // collapsed sidebar): float it in the middle.
+    let (x, y) = if launcher.is_empty() {
+        (
+            screen.x + screen.width.saturating_sub(width) / 2,
+            screen.y + screen.height.saturating_sub(height) / 2,
+        )
+    } else {
+        (
+            launcher
+                .right()
+                .saturating_sub(width)
+                .min(screen.right().saturating_sub(width)),
+            launcher.y.saturating_sub(height).max(screen.y),
+        )
+    };
     let rect = Rect::new(x, y, width, height);
     let inner = panel(buffer, rect, palette.accent, palette.panel_bg)?;
     let mut rows = Vec::new();

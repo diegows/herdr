@@ -529,7 +529,7 @@ fn agent_navigation_keeps_scroll_when_target_is_visible() {
     let targets = super::super::aggregate_navigation::online_agent_targets(
         &state.endpoints,
         &state.active_endpoint_id,
-        state.config.agent_panel_sort,
+        &state.config,
     );
     let index = targets
         .iter()
@@ -1719,10 +1719,11 @@ fn selected_position_sort_uses_public_tab_and_pane_numbers() {
     ];
     state.set_test_endpoint_agent_view(&ClientEndpointId::Local, Some(view));
 
+    state.config.agent_panel_sort = crate::config::AgentPanelSortConfig::Priority;
     let names = aggregate_navigation::aggregate_agent_rows(
         &state.endpoints,
         &state.active_endpoint_id,
-        crate::config::AgentPanelSortConfig::Priority,
+        &state.config,
     )
     .into_iter()
     .map(|row| row.agent.name.as_deref().expect("agent name"))
@@ -2838,4 +2839,166 @@ fn navigator_foreign_workspace_heading_keeps_the_workspace_target() {
             target: Some(ClientEndpointFocusTarget::Workspace(workspace_id)),
         }] if activated == &endpoint_id && workspace_id == "ws_1"
     ));
+}
+
+/// Four tabs in one workspace, one agent each: `tab_n` is labelled `name`.
+fn pinned_sort_snapshot(
+    agents: &[(&str, crate::api::schema::AgentStatus, u64)],
+) -> ClientShellSnapshot {
+    let mut snapshot = snapshot();
+    snapshot.workspaces[0].label = "batuta".into();
+    let tab = snapshot.tabs[0].clone();
+    snapshot.tabs = agents
+        .iter()
+        .enumerate()
+        .map(|(index, (name, _, _))| {
+            let mut tab = tab.clone();
+            tab.tab_id = format!("tab_{index}");
+            tab.label = (*name).into();
+            tab.custom_label = true;
+            tab
+        })
+        .collect();
+    snapshot.agents = agents
+        .iter()
+        .enumerate()
+        .map(|(index, (name, status, seq))| {
+            let mut agent = agent(name, *status, *seq);
+            agent.tab_id = format!("tab_{index}");
+            agent.pane_id = format!("pane_{index}");
+            agent.focused = false;
+            agent
+        })
+        .collect();
+    snapshot
+}
+
+fn pinned_sort_names(state: &ClientShellState) -> Vec<String> {
+    aggregate_navigation::aggregate_agent_rows(
+        &state.endpoints,
+        &state.active_endpoint_id,
+        &state.config,
+    )
+    .into_iter()
+    .map(|row| row.agent.name.clone().expect("agent name"))
+    .collect()
+}
+
+#[test]
+fn pinned_sort_puts_pins_then_attention_then_most_recently_focused() {
+    use crate::api::schema::AgentStatus;
+
+    let mut config = Config::default();
+    config.ui.agent_panel_sort = crate::config::AgentPanelSortConfig::Pinned;
+    config.ui.sidebar.agents.pinned = vec!["Local/batuta/radar".into(), "ctl".into()];
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    let agents = [
+        ("alpha", AgentStatus::Idle, 1),
+        ("beta", AgentStatus::Idle, 2),
+        ("blocked", AgentStatus::Blocked, 3),
+        ("ctl", AgentStatus::Working, 4),
+        ("radar", AgentStatus::Idle, 5),
+        ("done", AgentStatus::Done, 6),
+    ];
+    state.set_snapshot(Box::new(pinned_sort_snapshot(&agents)));
+    // Nothing focused yet: the rest fall back to the newest state change.
+    assert_eq!(
+        pinned_sort_names(&state),
+        ["radar", "ctl", "blocked", "done", "beta", "alpha"]
+    );
+
+    // Focus beta, then alpha: alpha is the most recently used.
+    for focused in ["pane_1", "pane_0"] {
+        let mut next = pinned_sort_snapshot(&agents);
+        next.revision = state.snapshot.as_ref().unwrap().revision + 1;
+        for agent in &mut next.agents {
+            agent.focused = agent.pane_id == focused;
+        }
+        state.set_snapshot(Box::new(next));
+    }
+    // "done" was already finished when first seen, so Herdr presents it as
+    // idle: no attention, and never focused, so it goes last.
+    assert_eq!(
+        pinned_sort_names(&state),
+        ["radar", "ctl", "blocked", "alpha", "beta", "done"]
+    );
+}
+
+#[test]
+fn pin_patterns_match_tab_workspace_and_machine_segments() {
+    use super::super::agent_sidebar::pin_rank;
+
+    let pins = vec![
+        "ai-wks/batuta/radar".to_owned(),
+        "seeguest/*".to_owned(),
+        "CTL".to_owned(),
+    ];
+    assert_eq!(
+        pin_rank(&pins, Some("ai-wks"), "batuta", Some("radar")),
+        Some(0)
+    );
+    assert_eq!(
+        pin_rank(&pins, Some("Local"), "batuta", Some("radar")),
+        None
+    );
+    assert_eq!(pin_rank(&pins, None, "batuta", Some("radar")), Some(0));
+    assert_eq!(
+        pin_rank(&pins, Some("Local"), "SeeGuest", Some("app")),
+        Some(1)
+    );
+    assert_eq!(pin_rank(&pins, Some("Local"), "x", Some("ctl")), Some(2));
+    assert_eq!(pin_rank(&pins, Some("Local"), "x", None), None);
+}
+
+#[test]
+fn minimal_sidebar_drops_titles_footer_and_sort_toggle() {
+    use crate::api::schema::AgentStatus;
+
+    let mut config = Config::default();
+    config.ui.sidebar.minimal = true;
+    config.ui.sidebar.spaces.rows = vec![vec![
+        crate::config::SpaceSidebarToken::StateIcon,
+        crate::config::SpaceSidebarToken::Workspace,
+    ]];
+    config.ui.agent_panel_sort = crate::config::AgentPanelSortConfig::Pinned;
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    let profile = remote_profile();
+    let endpoint_id = ClientEndpointId::Ssh(profile.id.clone());
+    state.set_endpoint_catalog(&[profile]);
+    state.set_endpoint_status(&endpoint_id, ClientEndpointStatus::Online);
+    state.set_snapshot(Box::new(pinned_sort_snapshot(&[(
+        "alpha",
+        AgentStatus::Idle,
+        1,
+    )])));
+    state.set_pane_surface(surface());
+    let mut remote = snapshot();
+    remote.boot_id = "remote-boot".into();
+    state.set_endpoint_snapshot(&endpoint_id, Box::new(remote));
+
+    let frame = state.compose(100, 30).unwrap();
+    // Sidebar columns only.
+    let sidebar = state.config.sidebar_width as usize;
+    let text = frame
+        .cells
+        .chunks(frame.width as usize)
+        .map(|row| {
+            row.iter()
+                .take(sidebar)
+                .map(|cell| cell.symbol.as_str())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    for gone in [
+        "machines", " agents", "priority", "pinned", " new ·", "menu",
+    ] {
+        assert!(!text.contains(gone), "{gone:?} still drawn:\n{text}");
+    }
+    assert!(text.contains("alpha"));
+    assert_eq!(state.hits.agent_sort_toggle, Rect::default());
+    assert_eq!(state.hits.global_launcher, Rect::default());
+    // The workspace list is fitted: Local + 1 workspace + Build + 1 workspace,
+    // then the divider line, then agents.
+    assert_eq!(state.hits.agent_body.y, state.hits.workspace_body.y + 4 + 1);
 }

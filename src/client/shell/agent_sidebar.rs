@@ -17,10 +17,71 @@ pub(super) struct AgentRow {
     pub(super) rows: Vec<Vec<crate::ui::ResolvedToken>>,
 }
 
+/// Position of the first `[ui.sidebar.agents] pinned` entry that matches this
+/// agent. An entry is `tab`, `workspace/tab` or `machine/workspace/tab`;
+/// segments compare case-insensitively and `*` matches anything. An unknown
+/// machine (single-server view) matches any machine segment.
+pub(super) fn pin_rank(
+    pinned: &[String],
+    machine: Option<&str>,
+    workspace: &str,
+    tab: Option<&str>,
+) -> Option<usize> {
+    let same = |pattern: &str, value: Option<&str>| {
+        pattern == "*" || value.is_some_and(|value| value.eq_ignore_ascii_case(pattern))
+    };
+    pinned.iter().position(|entry| {
+        let parts = entry.split('/').map(str::trim).collect::<Vec<_>>();
+        match parts.as_slice() {
+            [tab_pattern] => same(tab_pattern, tab),
+            [workspace_pattern, tab_pattern] => {
+                same(workspace_pattern, Some(workspace)) && same(tab_pattern, tab)
+            }
+            [machine_pattern, workspace_pattern, tab_pattern] => {
+                (machine.is_none() || same(machine_pattern, machine))
+                    && same(workspace_pattern, Some(workspace))
+                    && same(tab_pattern, tab)
+            }
+            _ => false,
+        }
+    })
+}
+
+/// Pin rank of an agent in `snapshot`, from its workspace and tab labels.
+pub(super) fn agent_pin_rank(
+    snapshot: &ClientShellSnapshot,
+    agent: &crate::protocol::ClientShellAgent,
+    pinned: &[String],
+    machine: Option<&str>,
+) -> Option<usize> {
+    if pinned.is_empty() {
+        return None;
+    }
+    let workspace = snapshot
+        .workspaces
+        .iter()
+        .find(|workspace| workspace.workspace_id == agent.workspace_id)?;
+    let tab = snapshot
+        .tabs
+        .iter()
+        .find(|tab| tab.tab_id == agent.tab_id)
+        .map(|tab| tab.label.as_str());
+    pin_rank(pinned, machine, &workspace.label, tab)
+}
+
+/// Blocked agents and finished agents nobody has looked at yet.
+pub(super) fn needs_attention(status: crate::api::schema::AgentStatus) -> bool {
+    matches!(
+        status,
+        crate::api::schema::AgentStatus::Blocked | crate::api::schema::AgentStatus::Done
+    )
+}
+
 pub(super) fn ordered_agent_pane_ids(
     snapshot: &ClientShellSnapshot,
-    sort: crate::config::AgentPanelSortConfig,
+    config: &ClientShellConfig,
 ) -> Vec<String> {
+    let sort = config.agent_panel_sort;
     if snapshot.agent_view_label.is_some() {
         return snapshot
             .agent_order
@@ -39,6 +100,22 @@ pub(super) fn ordered_agent_pane_ids(
         agents.sort_by_key(|agent| {
             (
                 std::cmp::Reverse(status_priority(agent.agent_status)),
+                std::cmp::Reverse(agent.state_change_seq),
+            )
+        });
+    } else if sort == crate::config::AgentPanelSortConfig::Pinned {
+        // Without client focus history here, the rest fall back to the most
+        // recent state change.
+        agents.sort_by_key(|agent| {
+            let attention = needs_attention(agent.agent_status);
+            (
+                agent_pin_rank(snapshot, agent, &config.agents.pinned, None).unwrap_or(usize::MAX),
+                !attention,
+                std::cmp::Reverse(if attention {
+                    status_priority(agent.agent_status)
+                } else {
+                    0
+                }),
                 std::cmp::Reverse(agent.state_change_seq),
             )
         });
@@ -105,6 +182,11 @@ pub(super) fn render_agent_panel_header(
         &"─".repeat(area.width as usize),
         Style::default().fg(config.palette.surface_dim),
     );
+    if config.sidebar_minimal {
+        // Only the divider line: no title, no sort toggle.
+        hits.agent_sort_toggle = Rect::default();
+        return area.height >= 2;
+    }
     if area.height < 2 {
         return false;
     }
@@ -121,6 +203,7 @@ pub(super) fn render_agent_panel_header(
     let sort_label = agent_view_label.unwrap_or(match config.agent_panel_sort {
         crate::config::AgentPanelSortConfig::Spaces => "grouped",
         crate::config::AgentPanelSortConfig::Priority => "priority",
+        crate::config::AgentPanelSortConfig::Pinned => "pinned",
     });
     let sort_width = display_width(sort_label).min(area.width as usize) as u16;
     let sort_rect = Rect::new(
@@ -162,11 +245,12 @@ pub(super) fn render_agent_list<T>(
     row_lines: impl Fn(&T) -> usize,
     mut render_row: impl FnMut(&mut Buffer, Rect, &T, &mut ShellHitMap),
 ) {
+    let header_rows = if config.sidebar_minimal { 1 } else { 3 };
     let body = Rect::new(
         area.x,
-        area.y.saturating_add(3),
+        area.y.saturating_add(header_rows),
         area.width,
-        area.height.saturating_sub(3),
+        area.height.saturating_sub(header_rows),
     );
     hits.agent_body = body;
     if body.is_empty() || rows.is_empty() {
@@ -239,7 +323,7 @@ pub(super) fn agent_rows(
     config: &ClientShellConfig,
     machine: Option<&str>,
 ) -> Vec<AgentRow> {
-    ordered_agent_pane_ids(snapshot, config.agent_panel_sort)
+    ordered_agent_pane_ids(snapshot, config)
         .into_iter()
         .filter_map(|pane_id| agent_row(snapshot, &pane_id, config, machine))
         .collect()

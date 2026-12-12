@@ -57,6 +57,11 @@ impl ClientShellState {
                     outcome.repaint = true;
                     return;
                 }
+                if action == crate::input::KeybindAction::GlobalMenu {
+                    self.toggle_global_menu();
+                    outcome.repaint = true;
+                    return;
+                }
                 if action == crate::input::KeybindAction::Settings {
                     self.open_settings_overlay();
                     outcome.repaint = true;
@@ -891,19 +896,13 @@ impl ClientShellState {
 
         match action {
             KeybindAction::FocusAgent(index) => {
-                let agents = super::agent_sidebar::ordered_agent_pane_ids(
-                    snapshot,
-                    self.config.agent_panel_sort,
-                );
+                let agents = super::agent_sidebar::ordered_agent_pane_ids(snapshot, &self.config);
                 Some(Method::PaneFocus(PaneTarget {
                     pane_id: agents.get(index)?.clone(),
                 }))
             }
             KeybindAction::PreviousAgent | KeybindAction::NextAgent => {
-                let agents = super::agent_sidebar::ordered_agent_pane_ids(
-                    snapshot,
-                    self.config.agent_panel_sort,
-                );
+                let agents = super::agent_sidebar::ordered_agent_pane_ids(snapshot, &self.config);
                 if agents.is_empty() {
                     return None;
                 }

@@ -65,6 +65,27 @@ pub(crate) fn expanded_sidebar_sections(area: Rect, split_ratio: f32) -> (Rect, 
     )
 }
 
+/// Minimal sidebar: the workspace list gets exactly `content_rows` (at most
+/// 60% of the height, at least one row) and the agent section, which starts
+/// with its divider line, gets the rest.
+pub(crate) fn fitted_sidebar_sections(area: Rect, content_rows: u16) -> (Rect, Rect) {
+    let content = Rect::new(area.x, area.y, area.width.saturating_sub(1), area.height);
+    if content.is_empty() {
+        return (Rect::default(), Rect::default());
+    }
+    let cap = ((u32::from(content.height) * 3) / 5) as u16;
+    let workspace_height = content_rows.min(cap).max(1).min(content.height);
+    (
+        Rect::new(content.x, content.y, content.width, workspace_height),
+        Rect::new(
+            content.x,
+            content.y + workspace_height,
+            content.width,
+            content.height - workspace_height,
+        ),
+    )
+}
+
 pub(crate) fn sidebar_section_divider_rect(area: Rect, split_ratio: f32) -> Rect {
     let content = Rect::new(area.x, area.y, area.width.saturating_sub(1), area.height);
     if content.width == 0 || content.height < 6 {
