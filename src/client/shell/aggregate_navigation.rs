@@ -11,7 +11,7 @@ pub(super) struct CachedEndpointSnapshot<'a> {
     pub(super) status: ClientEndpointStatus,
     pub(super) snapshot: &'a ClientShellSnapshot,
     pub(super) agent_recency: &'a HashMap<String, u64>,
-    pub(super) agent_focus_recency: &'a HashMap<String, u64>,
+    pub(super) agent_prompt_recency: &'a HashMap<String, u64>,
     pub(super) agent_presentation: &'a super::endpoint_agent_state::EndpointAgentPresentation,
 }
 
@@ -38,7 +38,7 @@ pub(super) fn cached_endpoint_snapshots(
                     status: endpoint.status,
                     snapshot,
                     agent_recency: &endpoint.agent_recency,
-                    agent_focus_recency: &endpoint.agent_focus_recency,
+                    agent_prompt_recency: &endpoint.agent_prompt_recency,
                     agent_presentation: &endpoint.agent_presentation,
                 })
         })
@@ -48,7 +48,7 @@ pub(super) struct AggregateAgentRow<'a> {
     pub(super) endpoint: CachedEndpointSnapshot<'a>,
     pub(super) agent: &'a ClientShellAgent,
     pub(super) recency: u64,
-    pub(super) focus_recency: u64,
+    pub(super) prompt_recency: u64,
 }
 
 pub(super) struct AggregateAgentTarget {
@@ -96,8 +96,8 @@ pub(super) fn aggregate_agent_rows<'a>(
                             .get(&agent.pane_id)
                             .copied()
                             .unwrap_or_default(),
-                        focus_recency: endpoint
-                            .agent_focus_recency
+                        prompt_recency: endpoint
+                            .agent_prompt_recency
                             .get(&agent.pane_id)
                             .copied()
                             .unwrap_or_default(),
@@ -143,7 +143,7 @@ pub(super) fn aggregate_agent_rows<'a>(
             super::agent_sidebar::ordered_agent_pane_ids(
                 endpoint.snapshot,
                 config,
-                Some(endpoint.agent_focus_recency),
+                Some(endpoint.agent_prompt_recency),
             )
             .into_iter()
             .filter_map(move |pane_id| {
@@ -158,8 +158,8 @@ pub(super) fn aggregate_agent_rows<'a>(
                         .get(&pane_id)
                         .copied()
                         .unwrap_or_default(),
-                    focus_recency: endpoint
-                        .agent_focus_recency
+                    prompt_recency: endpoint
+                        .agent_prompt_recency
                         .get(&pane_id)
                         .copied()
                         .unwrap_or_default(),
@@ -187,9 +187,10 @@ fn sort_aggregate_rows(rows: &mut [AggregateAgentRow<'_>], config: &ClientShellC
         }
         crate::config::AgentPanelSortConfig::Pinned => {
             // Pinned (in list order), then needs attention (blocked before
-            // done, newest state change first), then the rest by most
-            // recently focused. Agents not focused since this client started
-            // fall back to the newest state change.
+            // done, newest state change first), then the rest by the most
+            // recent prompt sent from this client (Enter in the agent's pane).
+            // Agents not prompted since this client started fall back to the
+            // newest state change, which is comparable across machines.
             rows.sort_by_key(|row| {
                 let attention = super::agent_sidebar::needs_attention(row.agent.agent_status);
                 (
@@ -203,9 +204,9 @@ fn sort_aggregate_rows(rows: &mut [AggregateAgentRow<'_>], config: &ClientShellC
                     row.endpoint.stale(),
                     !attention,
                     std::cmp::Reverse(if attention {
-                        (status_priority(row.agent.agent_status), row.recency)
+                        (status_priority(row.agent.agent_status), row.recency, 0)
                     } else {
-                        (0, row.focus_recency)
+                        (0, row.prompt_recency, row.recency)
                     }),
                 )
             });
@@ -556,7 +557,7 @@ impl ClientShellState {
             .endpoints
             .iter()
             .find(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
-            .map(|endpoint| &endpoint.agent_focus_recency);
+            .map(|endpoint| &endpoint.agent_prompt_recency);
         super::agent_sidebar::ordered_agent_pane_ids(snapshot, &self.config, focus)
             .into_iter()
             .enumerate()

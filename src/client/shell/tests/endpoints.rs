@@ -2885,7 +2885,7 @@ fn pinned_sort_names(state: &ClientShellState) -> Vec<String> {
 }
 
 #[test]
-fn pinned_sort_puts_pins_then_attention_then_most_recently_focused() {
+fn pinned_sort_puts_pins_then_attention_then_most_recently_prompted() {
     use crate::api::schema::AgentStatus;
 
     let mut config = Config::default();
@@ -2901,26 +2901,46 @@ fn pinned_sort_puts_pins_then_attention_then_most_recently_focused() {
         ("done", AgentStatus::Done, 6),
     ];
     state.set_snapshot(Box::new(pinned_sort_snapshot(&agents)));
-    // Nothing focused yet: the rest fall back to the newest state change.
+    // Nothing prompted yet: the rest fall back to the newest state change.
     assert_eq!(
         pinned_sort_names(&state),
         ["radar", "ctl", "blocked", "done", "beta", "alpha"]
     );
 
-    // Focus beta, then alpha: alpha is the most recently used.
-    for focused in ["pane_1", "pane_0"] {
+    let focus = |state: &mut ClientShellState, pane: &str| {
         let mut next = pinned_sort_snapshot(&agents);
         next.revision = state.snapshot.as_ref().unwrap().revision + 1;
+        next.focused_pane_id = Some(pane.into());
         for agent in &mut next.agents {
-            agent.focused = agent.pane_id == focused;
+            agent.focused = agent.pane_id == pane;
         }
         state.set_snapshot(Box::new(next));
-    }
+    };
+
+    // Focusing alone (a click, a keybinding) does not move an agent.
+    focus(&mut state, "pane_0");
     // "done" was already finished when first seen, so Herdr presents it as
-    // idle: no attention, and never focused, so it goes last.
+    // idle: no attention, never prompted, oldest-but-newest state change.
     assert_eq!(
         pinned_sort_names(&state),
-        ["radar", "ctl", "blocked", "alpha", "beta", "done"]
+        ["radar", "ctl", "blocked", "done", "beta", "alpha"]
+    );
+
+    // Typing without Enter, or shift+Enter (a new line), is not a prompt.
+    state.handle_input_bytes(b"hi");
+    state.handle_input_bytes(b"\x1b[13;2u");
+    assert_eq!(
+        pinned_sort_names(&state),
+        ["radar", "ctl", "blocked", "done", "beta", "alpha"]
+    );
+
+    // Prompt alpha, then beta: beta is the most recently used.
+    state.handle_input_bytes(b"\r");
+    focus(&mut state, "pane_1");
+    state.handle_input_bytes(b"\r");
+    assert_eq!(
+        pinned_sort_names(&state),
+        ["radar", "ctl", "blocked", "beta", "alpha", "done"]
     );
 }
 

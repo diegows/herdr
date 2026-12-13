@@ -921,7 +921,7 @@ impl ClientShellState {
                     self.endpoints
                         .iter()
                         .find(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
-                        .map(|endpoint| &endpoint.agent_focus_recency),
+                        .map(|endpoint| &endpoint.agent_prompt_recency),
                 );
                 Some(Method::PaneFocus(PaneTarget {
                     pane_id: agents.get(index)?.clone(),
@@ -934,7 +934,7 @@ impl ClientShellState {
                     self.endpoints
                         .iter()
                         .find(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
-                        .map(|endpoint| &endpoint.agent_focus_recency),
+                        .map(|endpoint| &endpoint.agent_prompt_recency),
                 );
                 if agents.is_empty() {
                     return None;

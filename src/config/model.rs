@@ -100,7 +100,7 @@ pub enum AgentPanelSortConfig {
     Spaces,
     Priority,
     /// Pinned agents (`[ui.sidebar.agents] pinned`) first, then agents that
-    /// need attention, then the rest by most recently focused.
+    /// need attention, then the rest by most recent prompt (Enter sent to the agent pane).
     Pinned,
 }
 

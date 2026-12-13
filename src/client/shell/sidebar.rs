@@ -453,7 +453,7 @@ pub(crate) fn render_sidebar(
         state
             .endpoints
             .first()
-            .map(|endpoint| &endpoint.agent_focus_recency),
+            .map(|endpoint| &endpoint.agent_prompt_recency),
         config,
         state.agent_scroll,
         hits,
