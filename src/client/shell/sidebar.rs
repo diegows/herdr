@@ -127,7 +127,7 @@ pub(crate) fn render_collapsed_sidebar(
         detail_area.width,
         detail_area.height.saturating_sub(1),
     );
-    for (index, pane_id) in super::ordered_agent_pane_ids(snapshot, config, None)
+    for (index, pane_id) in super::ordered_agent_pane_ids(snapshot, config)
         .into_iter()
         .take(detail_content.height as usize)
         .enumerate()
@@ -450,10 +450,6 @@ pub(crate) fn render_sidebar(
         buffer,
         detail_area,
         snapshot,
-        state
-            .endpoints
-            .first()
-            .map(|endpoint| &endpoint.agent_prompt_recency),
         config,
         state.agent_scroll,
         hits,

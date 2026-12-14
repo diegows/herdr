@@ -154,6 +154,17 @@ pub(super) fn snapshot_with_completions(
         .map(|agent| {
             let pane_id = agent.pane_id;
             let focused = focused_pane_id.as_deref() == Some(pane_id.as_str());
+            let last_prompt_ms = app
+                .parse_pane_id(&pane_id)
+                .and_then(|(workspace_index, pane_id)| {
+                    app.state.runtime_for_pane_in_workspace(
+                        &app.terminal_runtimes,
+                        workspace_index,
+                        pane_id,
+                    )
+                })
+                .and_then(|runtime| runtime.last_prompt_ms())
+                .unwrap_or_default();
             let mut state_labels = agent.state_labels.into_iter().collect::<Vec<_>>();
             state_labels.sort_by(|left, right| left.0.cmp(&right.0));
             let mut tokens = agent.tokens.into_iter().collect::<Vec<_>>();
@@ -173,6 +184,7 @@ pub(super) fn snapshot_with_completions(
                 state_labels,
                 tokens,
                 focused,
+                last_prompt_ms,
             }
         })
         .collect();
@@ -628,6 +640,65 @@ fn split_hit_rect(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn snapshot_carries_the_last_prompt_time_of_each_agent_pane() {
+        let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = crate::app::App::new(
+            &crate::config::Config::default(),
+            crate::app::AppPolicy::TEST,
+            None,
+            api_rx,
+            crate::api::EventHub::default(),
+        );
+        let mut workspace = crate::workspace::Workspace::test_new("active");
+        workspace.test_add_tab(None);
+        app.state.workspaces = vec![workspace];
+        app.state.active = Some(0);
+        app.state.ensure_test_terminals();
+        let mut receivers = Vec::new();
+        for (index, terminal) in app.state.terminals.values_mut().enumerate() {
+            terminal.set_detected_state(
+                Some(crate::detect::Agent::Pi),
+                crate::detect::AgentState::Idle,
+            );
+            terminal.agent_name = Some(format!("agent-{index}"));
+            let (runtime, rx) = crate::terminal::TerminalRuntime::test_with_channel(20, 5);
+            receivers.push(rx);
+            app.terminal_runtimes.insert(terminal.id.clone(), runtime);
+        }
+
+        let shell = snapshot(&app, "boot", 1, None, None);
+        assert_eq!(shell.agents.len(), 2);
+        assert!(shell.agents.iter().all(|agent| agent.last_prompt_ms == 0));
+
+        // An Enter sent to agent-0's pane, as any client or the API would.
+        let prompted = app
+            .state
+            .terminals
+            .values()
+            .find(|terminal| terminal.agent_name.as_deref() == Some("agent-0"))
+            .expect("agent-0 terminal")
+            .id
+            .clone();
+        app.terminal_runtimes
+            .get(&prompted)
+            .expect("agent-0 runtime")
+            .try_send_bytes(bytes::Bytes::from_static(b"\r"))
+            .expect("send enter");
+
+        let shell = snapshot(&app, "boot", 2, None, None);
+        for agent in &shell.agents {
+            assert_eq!(
+                agent.last_prompt_ms > 0,
+                agent.name.as_deref() == Some("agent-0"),
+                "{:?} last_prompt_ms {}",
+                agent.name,
+                agent.last_prompt_ms
+            );
+        }
+        drop(receivers);
+    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn snapshot_metadata_skips_scroll_reads_and_preserves_public_session_data() {

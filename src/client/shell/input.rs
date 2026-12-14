@@ -372,7 +372,6 @@ impl ClientShellState {
             self.reconcile_input_source();
         }
         outcome.repaint |= self.resume_mobile_switcher_if_ready();
-        self.note_prompted_agents(&outcome);
         outcome
     }
 

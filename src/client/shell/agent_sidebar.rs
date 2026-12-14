@@ -81,7 +81,6 @@ pub(super) fn needs_attention(status: crate::api::schema::AgentStatus) -> bool {
 pub(super) fn ordered_agent_pane_ids(
     snapshot: &ClientShellSnapshot,
     config: &ClientShellConfig,
-    prompt_recency: Option<&HashMap<String, u64>>,
 ) -> Vec<String> {
     let sort = config.agent_panel_sort;
     if snapshot.agent_view_label.is_some() {
@@ -106,13 +105,9 @@ pub(super) fn ordered_agent_pane_ids(
             )
         });
     } else if sort == crate::config::AgentPanelSortConfig::Pinned {
-        // The rest go by the most recent prompt sent from this client, then
-        // by the newest state change for agents not prompted since it started.
-        let prompted_at = |agent: &crate::protocol::ClientShellAgent| {
-            prompt_recency
-                .and_then(|recency| recency.get(&agent.pane_id).copied())
-                .unwrap_or_default()
-        };
+        // The rest go by the most recent prompt (an Enter sent to the
+        // agent's pane from any client or the API, stamped by the server),
+        // then by the newest state change for agents never prompted.
         agents.sort_by_key(|agent| {
             let attention = needs_attention(agent.agent_status);
             (
@@ -121,7 +116,7 @@ pub(super) fn ordered_agent_pane_ids(
                 std::cmp::Reverse(if attention {
                     (status_priority(agent.agent_status), 0)
                 } else {
-                    (0, prompted_at(agent))
+                    (0, agent.last_prompt_ms)
                 }),
                 std::cmp::Reverse(agent.state_change_seq),
             )
@@ -137,7 +132,6 @@ pub(super) fn render_agent_panel(
     buffer: &mut Buffer,
     area: Rect,
     snapshot: &ClientShellSnapshot,
-    prompt_recency: Option<&HashMap<String, u64>>,
     config: &ClientShellConfig,
     agent_scroll: &mut usize,
     hits: &mut ShellHitMap,
@@ -152,7 +146,7 @@ pub(super) fn render_agent_panel(
         return;
     }
 
-    let rows = agent_rows(snapshot, prompt_recency, config, None);
+    let rows = agent_rows(snapshot, config, None);
     render_agent_list(
         buffer,
         area,
@@ -328,11 +322,10 @@ pub(super) fn render_agent_list<T>(
 
 pub(super) fn agent_rows(
     snapshot: &ClientShellSnapshot,
-    prompt_recency: Option<&HashMap<String, u64>>,
     config: &ClientShellConfig,
     machine: Option<&str>,
 ) -> Vec<AgentRow> {
-    ordered_agent_pane_ids(snapshot, config, prompt_recency)
+    ordered_agent_pane_ids(snapshot, config)
         .into_iter()
         .filter_map(|pane_id| agent_row(snapshot, &pane_id, config, machine))
         .collect()

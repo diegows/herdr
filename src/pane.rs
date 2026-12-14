@@ -1515,6 +1515,10 @@ pub struct PaneRuntime {
     self_reported_agent_active: Arc<AtomicBool>,
     detect_reset_notify: Arc<Notify>,
     pending_release: Arc<Mutex<Option<PendingAgentRelease>>>,
+    /// When this pane last got a prompt (an unmodified Enter, from any
+    /// source: a client key, the API, `herdr agent start`), in Unix epoch
+    /// milliseconds; 0 = never. Orders `agent_panel_sort = "pinned"`.
+    last_prompt_ms: Arc<AtomicU64>,
     preserve_processes_on_drop: bool,
     // Task handles for deterministic shutdown
     compression: TerminalCompressionTask,
@@ -2676,6 +2680,7 @@ impl PaneRuntime {
             self_reported_agent_active,
             detect_reset_notify,
             pending_release,
+            last_prompt_ms: Arc::new(AtomicU64::new(0)),
             preserve_processes_on_drop: true,
             compression,
             detect_handle: Some(detect_handle),
@@ -3289,6 +3294,7 @@ impl PaneRuntime {
             self_reported_agent_active,
             detect_reset_notify,
             pending_release,
+            last_prompt_ms: Arc::new(AtomicU64::new(0)),
             preserve_processes_on_drop: false,
             compression,
             detect_handle,
@@ -3671,7 +3677,34 @@ impl PaneRuntime {
     }
 
     pub fn try_send_bytes(&self, bytes: Bytes) -> Result<(), mpsc::error::TrySendError<Bytes>> {
+        let prompt = input_submits_prompt(&bytes);
+        self.io.try_send_bytes(bytes)?;
+        if prompt {
+            self.note_prompt();
+        }
+        Ok(())
+    }
+
+    /// Sends input that must not count as a prompt (Herdr's own automation,
+    /// such as typing the resume command into a restored pane).
+    pub fn try_send_bytes_unprompted(
+        &self,
+        bytes: Bytes,
+    ) -> Result<(), mpsc::error::TrySendError<Bytes>> {
         self.io.try_send_bytes(bytes)
+    }
+
+    /// When this pane last got a prompt, in Unix epoch milliseconds.
+    pub fn last_prompt_ms(&self) -> Option<u64> {
+        Some(self.last_prompt_ms.load(Ordering::Relaxed)).filter(|ms| *ms != 0)
+    }
+
+    fn note_prompt(&self) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |elapsed| elapsed.as_millis() as u64)
+            .max(1);
+        self.last_prompt_ms.fetch_max(now, Ordering::Relaxed);
     }
 
     /// Preflight a complete API command without changing input queue semantics.
@@ -3696,12 +3729,19 @@ impl PaneRuntime {
         delay: std::time::Duration,
         deadline: Option<std::time::Instant>,
     ) -> std::io::Result<std::sync::mpsc::Receiver<std::io::Result<()>>> {
-        self.io
-            .queue_user_input_submission(text, enter, delay, deadline)
+        let prompt = input_submits_prompt(&enter);
+        let receiver = self
+            .io
+            .queue_user_input_submission(text, enter, delay, deadline)?;
+        if prompt {
+            self.note_prompt();
+        }
+        Ok(receiver)
     }
 
     pub fn try_send_paste(&self, text: String) -> Result<(), mpsc::error::TrySendError<Bytes>> {
-        self.try_send_bytes(self.paste_payload(text))
+        // A paste is never a prompt, even when it ends in a newline.
+        self.io.try_send_bytes(self.paste_payload(text))
     }
 
     fn paste_payload(&self, text: String) -> Bytes {
@@ -4082,6 +4122,7 @@ impl PaneRuntime {
                 self_reported_agent_active: Arc::new(AtomicBool::new(false)),
                 detect_reset_notify: Arc::new(Notify::new()),
                 pending_release: Arc::new(Mutex::new(None)),
+                last_prompt_ms: Arc::new(AtomicU64::new(0)),
                 preserve_processes_on_drop: true,
                 compression,
                 detect_handle: Some(tokio::spawn(async {}).abort_handle()),
@@ -4091,10 +4132,126 @@ impl PaneRuntime {
     }
 }
 
+/// Whether input bytes sent to a pane submit a prompt: an Enter with no
+/// shift, ctrl, alt or super. Agents read the modified ones as "new line".
+/// Matches a bare CR (legacy encoding) or a kitty keyboard-protocol Enter
+/// press (`CSI 13 u`); ignores bracketed-paste content and alt+Enter
+/// (`ESC CR`). LF alone is ctrl+J, a new line in agents, so it does not count.
+pub(crate) fn input_submits_prompt(bytes: &[u8]) -> bool {
+    const PASTE_START: &[u8] = b"\x1b[200~";
+    const PASTE_END: &[u8] = b"\x1b[201~";
+    let mut in_paste = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        let rest = &bytes[i..];
+        if rest.starts_with(PASTE_START) {
+            in_paste = true;
+            i += PASTE_START.len();
+            continue;
+        }
+        if rest.starts_with(PASTE_END) {
+            in_paste = false;
+            i += PASTE_END.len();
+            continue;
+        }
+        if in_paste {
+            i += 1;
+            continue;
+        }
+        match rest {
+            [b'\r', ..] => return true,
+            [0x1b, b'\r', ..] => i += 2,
+            [0x1b, b'[', tail @ ..] => {
+                let Some(end) = tail.iter().position(|byte| (0x40..=0x7e).contains(byte)) else {
+                    return false;
+                };
+                if tail[end] == b'u' && kitty_csi_u_is_plain_enter_press(&tail[..end]) {
+                    return true;
+                }
+                i += 2 + end + 1;
+            }
+            _ => i += 1,
+        }
+    }
+    false
+}
+
+/// `params` of a kitty `CSI … u` key event: `code[:alts];mods[:event];text`.
+fn kitty_csi_u_is_plain_enter_press(params: &[u8]) -> bool {
+    let Ok(params) = std::str::from_utf8(params) else {
+        return false;
+    };
+    let mut fields = params.split(';');
+    let code = fields.next().unwrap_or_default();
+    if code.split(':').next() != Some("13") {
+        return false;
+    }
+    let mut modifiers = fields.next().unwrap_or_default().split(':');
+    let mods = modifiers
+        .next()
+        .filter(|value| !value.is_empty())
+        .map_or(Some(1), |value| value.parse::<u32>().ok());
+    let event = modifiers
+        .next()
+        .filter(|value| !value.is_empty())
+        .map_or(Some(1), |value| value.parse::<u32>().ok());
+    // Modifier bits are value - 1: shift 1, alt 2, ctrl 4, super 8. Lock
+    // keys (caps, num) don't matter. Event 1 is a press (2 repeat, 3 release).
+    matches!((mods, event), (Some(mods), Some(1)) if mods >= 1 && (mods - 1) & 0b1111 == 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+
+    #[test]
+    fn input_submits_prompt_counts_only_an_unmodified_enter() {
+        // Legacy encoding and text ending in a CR (`herdr pane run`, send-text).
+        assert!(input_submits_prompt(b"\r"));
+        assert!(input_submits_prompt(b"ai\r"));
+        // Kitty keyboard protocol: plain press, explicit no-modifier, caps lock.
+        assert!(input_submits_prompt(b"\x1b[13u"));
+        assert!(input_submits_prompt(b"\x1b[13;1u"));
+        assert!(input_submits_prompt(b"\x1b[13;1:1u"));
+        assert!(input_submits_prompt(b"\x1b[13;65u"));
+
+        // Typing, LF (ctrl+J), alt+Enter, shift/ctrl/alt+Enter, release, repeat.
+        assert!(!input_submits_prompt(b"hello"));
+        assert!(!input_submits_prompt(b"\n"));
+        assert!(!input_submits_prompt(b"\x1b\r"));
+        assert!(!input_submits_prompt(b"\x1b[13;2u"));
+        assert!(!input_submits_prompt(b"\x1b[13;5u"));
+        assert!(!input_submits_prompt(b"\x1b[13;3u"));
+        assert!(!input_submits_prompt(b"\x1b[13;1:3u"));
+        assert!(!input_submits_prompt(b"\x1b[13;1:2u"));
+        // Other keys and CSI sequences: arrows, focus, another kitty key.
+        assert!(!input_submits_prompt(b"\x1b[A\x1b[I\x1b[97u"));
+        // A CR inside a bracketed paste is content, not a submission...
+        assert!(!input_submits_prompt(
+            b"\x1b[200~line one\rline two\r\x1b[201~"
+        ));
+        // ...but an Enter after the paste is.
+        assert!(input_submits_prompt(b"\x1b[200~text\x1b[201~\r"));
+    }
+
+    #[tokio::test]
+    async fn last_prompt_ms_is_stamped_by_enter_from_any_sender_but_not_paste_or_resume() {
+        let (runtime, mut rx) = PaneRuntime::test_with_channel(80, 24);
+        assert_eq!(runtime.last_prompt_ms(), None);
+
+        runtime.try_send_bytes(Bytes::from_static(b"hi")).unwrap();
+        runtime.try_send_paste("pasted\n".into()).unwrap();
+        runtime
+            .try_send_bytes_unprompted(Bytes::from_static(b"claude --resume x\r"))
+            .unwrap();
+        assert_eq!(runtime.last_prompt_ms(), None);
+
+        runtime.try_send_bytes(Bytes::from_static(b"\r")).unwrap();
+        let stamped = runtime.last_prompt_ms().expect("enter stamps a prompt");
+        assert!(stamped > 1_600_000_000_000, "epoch milliseconds: {stamped}");
+        while rx.try_recv().is_ok() {}
+    }
 
     #[tokio::test]
     async fn unidentified_text_cache_tracks_runtime_mutations_not_viewport_scroll() {
@@ -5434,6 +5591,7 @@ mod tests {
             full_lifecycle_authority_active: Arc::new(AtomicBool::new(false)),
             detect_reset_notify: Arc::new(Notify::new()),
             pending_release: Arc::new(Mutex::new(None)),
+            last_prompt_ms: Arc::new(AtomicU64::new(0)),
             preserve_processes_on_drop: true,
             compression,
             detect_handle: Some(tokio::spawn(async {}).abort_handle()),
@@ -5474,6 +5632,7 @@ mod tests {
             full_lifecycle_authority_active: Arc::new(AtomicBool::new(false)),
             detect_reset_notify: Arc::new(Notify::new()),
             pending_release: Arc::new(Mutex::new(None)),
+            last_prompt_ms: Arc::new(AtomicU64::new(0)),
             preserve_processes_on_drop: true,
             compression,
             detect_handle: Some(tokio::spawn(async {}).abort_handle()),

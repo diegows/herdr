@@ -478,6 +478,20 @@ impl TerminalRuntime {
         self.0.try_send_bytes(bytes)
     }
 
+    /// Sends input that must not count as a prompt for the agent sort.
+    pub fn try_send_bytes_unprompted(
+        &self,
+        bytes: Bytes,
+    ) -> Result<(), mpsc::error::TrySendError<Bytes>> {
+        self.0.try_send_bytes_unprompted(bytes)
+    }
+
+    /// When this pane last got a prompt (an unmodified Enter from any source),
+    /// in Unix epoch milliseconds.
+    pub fn last_prompt_ms(&self) -> Option<u64> {
+        self.0.last_prompt_ms()
+    }
+
     pub(crate) fn validate_input_submission(&self, bytes: &[u8]) -> std::io::Result<()> {
         self.0.validate_input_submission(bytes)
     }

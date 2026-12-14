@@ -1083,6 +1083,11 @@ pub struct ClientShellAgent {
     pub state_labels: Vec<(String, String)>,
     pub tokens: Vec<(String, String)>,
     pub focused: bool,
+    /// When the agent's pane last got a prompt (an unmodified Enter from any
+    /// source), in Unix epoch milliseconds; 0 = never or an older server.
+    /// Comparable across machines.
+    #[serde(default)]
+    pub last_prompt_ms: u64,
 }
 
 /// Origin-relative geometry for one pane in a rendered pane surface.

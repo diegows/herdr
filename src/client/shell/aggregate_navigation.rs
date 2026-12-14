@@ -11,7 +11,6 @@ pub(super) struct CachedEndpointSnapshot<'a> {
     pub(super) status: ClientEndpointStatus,
     pub(super) snapshot: &'a ClientShellSnapshot,
     pub(super) agent_recency: &'a HashMap<String, u64>,
-    pub(super) agent_prompt_recency: &'a HashMap<String, u64>,
     pub(super) agent_presentation: &'a super::endpoint_agent_state::EndpointAgentPresentation,
 }
 
@@ -38,7 +37,6 @@ pub(super) fn cached_endpoint_snapshots(
                     status: endpoint.status,
                     snapshot,
                     agent_recency: &endpoint.agent_recency,
-                    agent_prompt_recency: &endpoint.agent_prompt_recency,
                     agent_presentation: &endpoint.agent_presentation,
                 })
         })
@@ -48,7 +46,6 @@ pub(super) struct AggregateAgentRow<'a> {
     pub(super) endpoint: CachedEndpointSnapshot<'a>,
     pub(super) agent: &'a ClientShellAgent,
     pub(super) recency: u64,
-    pub(super) prompt_recency: u64,
 }
 
 pub(super) struct AggregateAgentTarget {
@@ -96,11 +93,6 @@ pub(super) fn aggregate_agent_rows<'a>(
                             .get(&agent.pane_id)
                             .copied()
                             .unwrap_or_default(),
-                        prompt_recency: endpoint
-                            .agent_prompt_recency
-                            .get(&agent.pane_id)
-                            .copied()
-                            .unwrap_or_default(),
                         endpoint,
                         agent,
                     })
@@ -140,33 +132,24 @@ pub(super) fn aggregate_agent_rows<'a>(
 
     let mut rows = cached_endpoint_snapshots(endpoints)
         .flat_map(|endpoint| {
-            super::agent_sidebar::ordered_agent_pane_ids(
-                endpoint.snapshot,
-                config,
-                Some(endpoint.agent_prompt_recency),
-            )
-            .into_iter()
-            .filter_map(move |pane_id| {
-                let agent = endpoint
-                    .snapshot
-                    .agents
-                    .iter()
-                    .find(|agent| agent.pane_id == pane_id)?;
-                Some(AggregateAgentRow {
-                    recency: endpoint
-                        .agent_recency
-                        .get(&pane_id)
-                        .copied()
-                        .unwrap_or_default(),
-                    prompt_recency: endpoint
-                        .agent_prompt_recency
-                        .get(&pane_id)
-                        .copied()
-                        .unwrap_or_default(),
-                    endpoint,
-                    agent,
+            super::agent_sidebar::ordered_agent_pane_ids(endpoint.snapshot, config)
+                .into_iter()
+                .filter_map(move |pane_id| {
+                    let agent = endpoint
+                        .snapshot
+                        .agents
+                        .iter()
+                        .find(|agent| agent.pane_id == pane_id)?;
+                    Some(AggregateAgentRow {
+                        recency: endpoint
+                            .agent_recency
+                            .get(&pane_id)
+                            .copied()
+                            .unwrap_or_default(),
+                        endpoint,
+                        agent,
+                    })
                 })
-            })
         })
         .collect::<Vec<_>>();
     sort_aggregate_rows(&mut rows, config);
@@ -188,9 +171,10 @@ fn sort_aggregate_rows(rows: &mut [AggregateAgentRow<'_>], config: &ClientShellC
         crate::config::AgentPanelSortConfig::Pinned => {
             // Pinned (in list order), then needs attention (blocked before
             // done, newest state change first), then the rest by the most
-            // recent prompt sent from this client (Enter in the agent's pane).
-            // Agents not prompted since this client started fall back to the
-            // newest state change, which is comparable across machines.
+            // recent prompt (an Enter sent to the agent's pane from any client
+            // or the API, stamped by its server in epoch milliseconds, so it
+            // compares across machines). Agents never prompted fall back to
+            // the order this client saw their state change.
             rows.sort_by_key(|row| {
                 let attention = super::agent_sidebar::needs_attention(row.agent.agent_status);
                 (
@@ -206,7 +190,7 @@ fn sort_aggregate_rows(rows: &mut [AggregateAgentRow<'_>], config: &ClientShellC
                     std::cmp::Reverse(if attention {
                         (status_priority(row.agent.agent_status), row.recency, 0)
                     } else {
-                        (0, row.prompt_recency, row.recency)
+                        (0, row.agent.last_prompt_ms, row.recency)
                     }),
                 )
             });
@@ -553,12 +537,7 @@ impl ClientShellState {
                 .map(|(_, index)| index);
         }
         let snapshot = self.snapshot.as_deref()?;
-        let focus = self
-            .endpoints
-            .iter()
-            .find(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
-            .map(|endpoint| &endpoint.agent_prompt_recency);
-        super::agent_sidebar::ordered_agent_pane_ids(snapshot, &self.config, focus)
+        super::agent_sidebar::ordered_agent_pane_ids(snapshot, &self.config)
             .into_iter()
             .enumerate()
             .filter_map(|(index, pane_id)| {

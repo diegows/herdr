@@ -17,9 +17,6 @@ pub(crate) struct ClientShellEndpoint {
     /// Connection generation that produced `snapshot`. `None` is reserved for local tests.
     pub(crate) snapshot_generation: Option<u64>,
     pub(crate) agent_recency: HashMap<String, u64>,
-    /// When the user last focused each agent pane: a client-wide counter,
-    /// higher is more recent. Orders `agent_panel_sort = "pinned"`.
-    pub(crate) agent_prompt_recency: HashMap<String, u64>,
     pub(super) agent_presentation: super::endpoint_agent_state::EndpointAgentPresentation,
     pub(crate) agent_view_projection: Option<ClientEndpointAgentViewProjection>,
     pending_agent_view_projection: Option<ClientEndpointAgentViewProjection>,
@@ -81,9 +78,6 @@ impl ClientShellState {
                 agent_recency: previous
                     .map(|endpoint| endpoint.agent_recency.clone())
                     .unwrap_or_default(),
-                agent_prompt_recency: previous
-                    .map(|endpoint| endpoint.agent_prompt_recency.clone())
-                    .unwrap_or_default(),
                 agent_presentation: previous
                     .map(|endpoint| endpoint.agent_presentation.clone())
                     .unwrap_or_default(),
@@ -135,7 +129,6 @@ impl ClientShellState {
             endpoint.snapshot_generation = None;
             endpoint.methods = None;
             endpoint.agent_recency.clear();
-            endpoint.agent_prompt_recency.clear();
             endpoint.agent_presentation = Default::default();
             endpoint.agent_view_projection = None;
             endpoint.pending_agent_view_projection = None;
@@ -627,12 +620,6 @@ impl ClientShellState {
         });
         let endpoint = &mut self.endpoints[index];
         endpoint.agent_recency = recency;
-        endpoint.agent_prompt_recency.retain(|pane_id, _| {
-            snapshot
-                .agents
-                .iter()
-                .any(|agent| &agent.pane_id == pane_id)
-        });
         endpoint.snapshot_generation = generation;
         endpoint.snapshot = Some(snapshot);
         let endpoint = &mut self.endpoints[index];
@@ -751,77 +738,10 @@ pub(super) fn local_endpoint() -> ClientShellEndpoint {
         snapshot: None,
         snapshot_generation: None,
         agent_recency: HashMap::new(),
-        agent_prompt_recency: HashMap::new(),
         agent_presentation: Default::default(),
         agent_view_projection: None,
         pending_agent_view_projection: None,
         agent_view_projection_supported: false,
         methods: None,
-    }
-}
-
-impl ClientShellState {
-    /// Marks the agents whose panes got a prompt in this input batch as the
-    /// most recently used ones. A prompt is a plain Enter press (no shift,
-    /// ctrl or alt, which agents read as "new line") sent to an agent pane of
-    /// the active endpoint; focusing or clicking an agent does not count.
-    pub(super) fn note_prompted_agents(&mut self, outcome: &super::ClientShellInput) {
-        let modifier_mask = (crossterm::event::KeyModifiers::SHIFT
-            | crossterm::event::KeyModifiers::CONTROL
-            | crossterm::event::KeyModifiers::ALT)
-            .bits();
-        let prompted = outcome
-            .requests
-            .iter()
-            .filter_map(|request| match request {
-                crate::protocol::ClientMessage::ClientShellPaneInput { pane_id, events } => events
-                    .iter()
-                    .any(|event| {
-                        matches!(
-                            event,
-                            crate::protocol::ClientPaneInputEvent::Key {
-                                code: crate::protocol::ClientKeyCode::Enter,
-                                kind: crate::protocol::ClientKeyKind::Press,
-                                modifiers,
-                                ..
-                            } if modifiers & modifier_mask == 0
-                        )
-                    })
-                    .then_some(pane_id),
-                _ => None,
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        if prompted.is_empty() {
-            return;
-        }
-        let Some(index) = self
-            .endpoints
-            .iter()
-            .position(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
-        else {
-            return;
-        };
-        for pane_id in prompted {
-            let is_agent = self.endpoints[index]
-                .snapshot
-                .as_deref()
-                .is_some_and(|snapshot| {
-                    snapshot.agents.iter().any(|agent| agent.pane_id == pane_id)
-                });
-            if !is_agent {
-                continue;
-            }
-            let newest = self
-                .endpoints
-                .iter()
-                .flat_map(|endpoint| endpoint.agent_prompt_recency.values())
-                .copied()
-                .max()
-                .unwrap_or_default();
-            self.endpoints[index]
-                .agent_prompt_recency
-                .insert(pane_id, newest.saturating_add(1));
-        }
     }
 }
