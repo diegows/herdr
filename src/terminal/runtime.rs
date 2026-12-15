@@ -608,6 +608,11 @@ impl TerminalRuntime {
         self.0.child_pid()
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_child_pid_for_test(&self, pid: u32) {
+        self.0.set_child_pid_for_test(pid);
+    }
+
     pub(crate) fn current_size(&self) -> (u16, u16) {
         self.0.current_size()
     }

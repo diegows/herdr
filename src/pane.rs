@@ -3884,6 +3884,11 @@ impl PaneRuntime {
         (pid > 0).then_some(pid)
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_child_pid_for_test(&self, pid: u32) {
+        self.child_pid.store(pid, Ordering::Release);
+    }
+
     pub fn follow_cwd(&self) -> Option<std::path::PathBuf> {
         #[cfg(unix)]
         {

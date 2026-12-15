@@ -107,9 +107,19 @@ fn pane_current(args: &[String]) -> std::io::Result<i32> {
         }
     };
 
+    // Without an explicit --pane, let the server find the pane from this
+    // process too: HERDR_PANE_ID goes stale when the pane moves.
+    let explicit_pane = args
+        .iter()
+        .any(|arg| arg == "--pane" || arg.starts_with("--pane="));
+    let caller_pid = (!explicit_pane && !super::target::is_remote()).then(std::process::id);
+
     super::print_response(&super::send_request(&Request {
         id: "cli:pane:current".into(),
-        method: Method::PaneCurrent(PaneCurrentParams { caller_pane_id }),
+        method: Method::PaneCurrent(PaneCurrentParams {
+            caller_pane_id,
+            caller_pid,
+        }),
     })?)
 }
 

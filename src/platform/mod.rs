@@ -173,6 +173,17 @@ pub(crate) use unix_common::{
     classify_child_exit, poll_fd_readable, read_fd, shared_ssh_control_path,
 };
 
+/// The parent process id of `pid`, when the platform can tell.
+#[cfg(unix)]
+pub(crate) fn parent_pid(pid: u32) -> Option<u32> {
+    process_name_and_parent(pid).map(|(_, parent)| parent)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn parent_pid(_pid: u32) -> Option<u32> {
+    None
+}
+
 #[cfg(not(any(unix, windows)))]
 pub(crate) fn classify_child_exit(_status: &portable_pty::ExitStatus) -> ChildExitReason {
     ChildExitReason::Exited

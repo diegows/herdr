@@ -2557,6 +2557,15 @@
                 "string",
                 "null"
               ]
+            },
+            "caller_pid": {
+              "description": "The calling process, on the server's host. The server walks its\nparents to the pane whose shell started it, which still works once\nthe caller's HERDR_PANE_ID is stale (the pane moved to another\nworkspace, or a handoff dropped the old id's alias).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           },
           "type": "object"

@@ -149,9 +149,13 @@ impl App {
     }
 
     pub(super) fn handle_pane_current(&mut self, id: String, params: PaneCurrentParams) -> String {
-        let target = match params.caller_pane_id.as_deref() {
-            Some(caller_pane_id) => self.parse_pane_id(caller_pane_id),
-            None => self.resolve_optional_pane(None),
+        let by_process = params
+            .caller_pid
+            .and_then(|pid| self.pane_for_process(pid, crate::platform::parent_pid));
+        let target = match (by_process, params.caller_pane_id.as_deref()) {
+            (Some(target), _) => Some(target),
+            (None, Some(caller_pane_id)) => self.parse_pane_id(caller_pane_id),
+            (None, None) => self.resolve_optional_pane(None),
         };
         let Some((ws_idx, pane_id)) = target else {
             return encode_error(id, "pane_not_found", "pane not found");
@@ -161,6 +165,40 @@ impl App {
         };
 
         encode_success(id, ResponseResult::PaneCurrent { pane })
+    }
+
+    /// The pane whose shell is `pid` or one of its ancestors. A process
+    /// carries the HERDR_PANE_ID of the pane it started in, which goes stale
+    /// when that pane moves; the process tree does not.
+    pub(super) fn pane_for_process(
+        &self,
+        pid: u32,
+        parent_of: impl Fn(u32) -> Option<u32>,
+    ) -> Option<(usize, crate::layout::PaneId)> {
+        let mut shells = std::collections::HashMap::new();
+        for (ws_idx, ws) in self.state.workspaces.iter().enumerate() {
+            for pane_id in ws.tabs.iter().flat_map(|tab| tab.layout.pane_ids()) {
+                if let Some(child_pid) = self
+                    .state
+                    .runtime_for_pane_in_workspace(&self.terminal_runtimes, ws_idx, pane_id)
+                    .and_then(|runtime| runtime.child_pid())
+                {
+                    shells.insert(child_pid, (ws_idx, pane_id));
+                }
+            }
+        }
+        let mut current = pid;
+        // Bounded: a process tree is shallow, and a cycle must not hang the server.
+        for _ in 0..64 {
+            if let Some(&target) = shells.get(&current) {
+                return Some(target);
+            }
+            match parent_of(current) {
+                Some(parent) if parent > 1 && parent != current => current = parent,
+                _ => return None,
+            }
+        }
+        None
     }
 
     pub(super) fn handle_pane_get(&mut self, id: String, target: PaneTarget) -> String {
@@ -3098,6 +3136,7 @@ mod tests {
             "req".into(),
             crate::api::schema::PaneCurrentParams {
                 caller_pane_id: Some(right_public.clone()),
+                caller_pid: None,
             },
         );
 
@@ -3109,6 +3148,56 @@ mod tests {
         assert!(!pane.focused);
         assert_eq!(app.state.workspaces[0].focused_pane_id(), Some(root));
         assert_ne!(pane.pane_id, root_public);
+    }
+
+    #[tokio::test]
+    async fn api_pane_current_finds_the_pane_from_the_caller_process_when_its_id_is_stale() {
+        let mut app = app_with_linked_worktree();
+        app.state.active = Some(0);
+        app.state.selected = 0;
+        let root = app.state.workspaces[0].tabs[0].root_pane;
+        let right = app.state.workspaces[0].test_split(ratatui::layout::Direction::Horizontal);
+        app.state.ensure_test_terminals();
+        app.state.workspaces[0].tabs[0].layout.focus_pane(root);
+        let mut receivers = Vec::new();
+        for (pane_id, shell_pid) in [(root, 100), (right, 200)] {
+            let (runtime, rx) = crate::terminal::TerminalRuntime::test_with_channel(20, 5);
+            runtime.set_child_pid_for_test(shell_pid);
+            app.state.workspaces[0].insert_test_runtime(pane_id, runtime);
+            receivers.push(rx);
+        }
+        let right_public = app.public_pane_id(0, right).unwrap();
+        // 203 -> 202 -> 200 (right's shell) -> 1.
+        let parent_of = |pid: u32| match pid {
+            203 => Some(202),
+            202 => Some(200),
+            _ => Some(1),
+        };
+
+        assert_eq!(app.pane_for_process(203, parent_of), Some((0, right)));
+        assert_eq!(app.pane_for_process(200, parent_of), Some((0, right)));
+        assert_eq!(app.pane_for_process(999, parent_of), None);
+        assert_eq!(app.pane_for_process(5, |pid| Some(pid)), None);
+
+        // The process tree wins over a stale HERDR_PANE_ID (here, an id that no
+        // longer exists). This test process is no pane's shell, so give the
+        // server's real lookup a pane whose shell is this process.
+        app.state
+            .runtime_for_pane_in_workspace(&app.terminal_runtimes, 0, right)
+            .unwrap()
+            .set_child_pid_for_test(std::process::id());
+        let response = app.handle_pane_current(
+            "req".into(),
+            crate::api::schema::PaneCurrentParams {
+                caller_pane_id: Some("w9:p99".into()),
+                caller_pid: Some(std::process::id()),
+            },
+        );
+        let success: SuccessResponse = serde_json::from_str(&response).unwrap();
+        let ResponseResult::PaneCurrent { pane } = success.result else {
+            panic!("expected pane current response");
+        };
+        assert_eq!(pane.pane_id, right_public);
     }
 
     #[test]
@@ -3163,6 +3252,7 @@ mod tests {
             "req".into(),
             crate::api::schema::PaneCurrentParams {
                 caller_pane_id: Some("missing".into()),
+                caller_pid: None,
             },
         );
 

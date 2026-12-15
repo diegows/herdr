@@ -313,6 +313,12 @@ pub struct PaneListParams {
 pub struct PaneCurrentParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_pane_id: Option<String>,
+    /// The calling process, on the server's host. The server walks its
+    /// parents to the pane whose shell started it, which still works once
+    /// the caller's HERDR_PANE_ID is stale (the pane moved to another
+    /// workspace, or a handoff dropped the old id's alias).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_pid: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
