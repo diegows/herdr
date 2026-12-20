@@ -29,6 +29,8 @@ pub(crate) fn render_tab_bar(
         })
         .collect::<Vec<_>>();
     let content = tab_bar_content_area(snapshot, area);
+    let gap = center_gap(area, config.tab_bar_center_gap);
+    let gap_width = gap.map(|(start, end)| end - start).unwrap_or(0);
     let mouse_chrome = config.mouse_capture;
     let new_tab_width = if mouse_chrome { NEW_TAB_WIDTH } else { 0 };
     let desired_total = desired_widths
@@ -36,7 +38,8 @@ pub(crate) fn render_tab_bar(
         .copied()
         .fold(0_u16, u16::saturating_add)
         .saturating_add(tabs.len().saturating_sub(1).min(u16::MAX as usize) as u16)
-        .saturating_add(new_tab_width);
+        .saturating_add(new_tab_width)
+        .saturating_add(gap_width);
     let overflow =
         desired_total > content.width && (!mouse_chrome || content.width >= MIN_TAB_STRIP_WIDTH);
     let available = if overflow && mouse_chrome {
@@ -44,8 +47,9 @@ pub(crate) fn render_tab_bar(
             .width
             .saturating_sub(NEW_TAB_WIDTH)
             .saturating_sub(TAB_SCROLL_BUTTON_WIDTH.saturating_mul(2))
+            .saturating_sub(gap_width)
     } else {
-        content.width.saturating_sub(new_tab_width)
+        content.width.saturating_sub(new_tab_width).saturating_sub(gap_width)
     };
     let max_scroll = max_tab_scroll(&desired_widths, available);
     if !overflow {
@@ -94,6 +98,7 @@ pub(crate) fn render_tab_bar(
     for (index, tab) in tabs.iter().enumerate().skip(*tab_scroll) {
         let name = tab_label(tab);
         let desired = desired_widths[index];
+        x = skip_gap(x, desired, gap);
         let remaining = tab_right.saturating_sub(x);
         let width = desired.min(remaining);
         if width == 0 {
@@ -159,6 +164,7 @@ pub(crate) fn render_tab_bar(
             1,
         );
     } else if mouse_chrome {
+        x = skip_gap(x, NEW_TAB_WIDTH, gap);
         hits.new_tab = Rect::new(
             x.min(content.right()),
             area.y,
@@ -221,6 +227,28 @@ pub(crate) fn render_tab_bar(
         }
     }
     render_tab_bar_status(buffer, area, snapshot, palette);
+}
+
+/// The `[start, end)` columns of the centered gap, or None when it is off or
+/// the row is too narrow to hold it.
+fn center_gap(area: Rect, width: u16) -> Option<(u16, u16)> {
+    if width == 0 {
+        return None;
+    }
+    // The notch is centered on the screen, so center on the whole terminal
+    // (column 0 to the row's right edge), not on the tab row after the sidebar.
+    let center = area.right() / 2;
+    let start = center.saturating_sub(width / 2);
+    let end = start.saturating_add(width);
+    (start > area.x && end < area.right()).then_some((start, end))
+}
+
+/// Move an item of `width` that would overlap the gap to just after it.
+fn skip_gap(x: u16, width: u16, gap: Option<(u16, u16)>) -> u16 {
+    match gap {
+        Some((start, end)) if x < end && x.saturating_add(width) > start => end,
+        _ => x,
+    }
 }
 
 pub(crate) fn tab_bar_status_width(snapshot: &ClientShellSnapshot) -> u16 {
@@ -381,7 +409,28 @@ fn tab_label(tab: &ClientShellTab) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::max_tab_scroll;
+    use super::{center_gap, max_tab_scroll, skip_gap};
+    use ratatui::layout::Rect;
+
+    #[test]
+    fn center_gap_is_centered_on_the_whole_terminal() {
+        // 104 columns, sidebar 30 wide: the tab row is 30..104.
+        let row = Rect::new(30, 0, 74, 1);
+        assert_eq!(center_gap(row, 0), None);
+        assert_eq!(center_gap(row, 16), Some((44, 60)));
+        // A gap that would reach the sidebar or the right edge is dropped.
+        assert_eq!(center_gap(row, 50), None);
+    }
+
+    #[test]
+    fn items_overlapping_the_gap_move_past_it() {
+        let gap = Some((44, 60));
+        assert_eq!(skip_gap(30, 10, gap), 30);
+        assert_eq!(skip_gap(40, 10, gap), 60);
+        assert_eq!(skip_gap(50, 3, gap), 60);
+        assert_eq!(skip_gap(60, 10, gap), 60);
+        assert_eq!(skip_gap(40, 10, None), 40);
+    }
 
     #[test]
     fn trailing_scroll_limit_accounts_for_full_widths_and_separators() {

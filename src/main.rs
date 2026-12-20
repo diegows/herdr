@@ -321,6 +321,10 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Desktop tab row placement: "top" or "bottom".
 # tab_bar_position = "top"
 
+# Columns left empty in the middle of the tab row, centered on the terminal,
+# so no tab lands under a laptop camera notch in fullscreen. 0 = no gap.
+# tab_bar_center_gap = 0
+
 # Ordered status entries at the right edge of the desktop tab bar.
 # Supported types: zoom, hostname, datetime, text, and command.
 # Hostname, datetime, and command entries resolve on the Herdr server.
