@@ -1389,7 +1389,7 @@ fn apply_noninteractive_ssh_options(command: &mut Command) {
         .arg("-o")
         .arg("StrictHostKeyChecking=yes")
         .arg("-o")
-        .arg("ConnectTimeout=10")
+        .arg("ConnectTimeout=5")
         .arg("-o")
         .arg("ConnectionAttempts=1")
         .arg("-o")
@@ -4448,7 +4448,7 @@ mod tests {
             "BatchMode=yes",
             "NumberOfPasswordPrompts=0",
             "StrictHostKeyChecking=yes",
-            "ConnectTimeout=10",
+            "ConnectTimeout=5",
             "ConnectionAttempts=1",
             "ServerAliveInterval=15",
             "ServerAliveCountMax=4",

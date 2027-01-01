@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
-pub(super) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
-pub(super) const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(3);
+pub(super) const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(6);
 // Match the remote setup allowance without extending established transport health checks.
 const INITIAL_SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -159,13 +159,11 @@ mod tests {
         let mut health = EndpointHealth::new(now);
         health.received(now + Duration::from_secs(6));
         health.ping_sent(now + Duration::from_secs(11));
+        let expiry = now + Duration::from_secs(11) + HEARTBEAT_TIMEOUT;
         assert_eq!(
-            health.action(now + Duration::from_secs(20)),
+            health.action(expiry - Duration::from_secs(1)),
             HealthAction::None
         );
-        assert_eq!(
-            health.action(now + Duration::from_secs(21)),
-            HealthAction::Expired
-        );
+        assert_eq!(health.action(expiry), HealthAction::Expired);
     }
 }

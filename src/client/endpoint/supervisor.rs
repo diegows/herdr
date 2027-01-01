@@ -9,7 +9,8 @@ use crate::protocol::{ClientSurfaceSize, RenderEncoding};
 use interprocess::TryClone as _;
 
 const INITIAL_RETRY_DELAY: Duration = Duration::from_millis(500);
-const MAX_RETRY_DELAY: Duration = Duration::from_secs(120);
+// Diego: one always-on machine over Tailscale; upstream backs off to 120 s.
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(10);
 const MAX_LOCAL_RETRY_DELAY: Duration = Duration::from_secs(30);
 const STABLE_CONNECTION_PERIOD: Duration = Duration::from_secs(60);
 // Allow Wi-Fi to return without restarting the historical failure ladder.
@@ -921,7 +922,7 @@ mod tests {
         assert!(supervisors.disconnected(&id, 2, failed));
         assert_eq!(
             supervisors.endpoints[&id].next_attempt,
-            Some(failed + Duration::from_secs(16))
+            Some(failed + MAX_RETRY_DELAY)
         );
 
         let connected = now + Duration::from_secs(300);
@@ -1030,7 +1031,7 @@ mod tests {
         assert_eq!(supervisors.endpoints[&id].attempts, failures + 1);
         assert_eq!(
             supervisors.endpoints[&id].next_attempt,
-            Some(late + Duration::from_secs(120))
+            Some(late + MAX_RETRY_DELAY)
         );
         supervisors.host_power_event(Suspend, late);
         assert!(supervisors.host_power_event(InteractiveResume, late));
@@ -1055,7 +1056,7 @@ mod tests {
         assert!(!supervisors.host_power_event(UnclassifiedResume, now));
         assert_eq!(
             supervisors.endpoints[&id].next_attempt,
-            Some(now + Duration::from_secs(120))
+            Some(now + MAX_RETRY_DELAY)
         );
         supervisors.user_activity(now);
         assert_eq!(supervisors.endpoints[&id].next_attempt, Some(now));
@@ -1090,7 +1091,7 @@ mod tests {
                 Some(
                     expired
                         + if healthy {
-                            Duration::from_secs(120)
+                            MAX_RETRY_DELAY
                         } else {
                             Duration::ZERO
                         }
@@ -1099,7 +1100,7 @@ mod tests {
             supervisors.disconnected(&id, 2, expired);
             assert_eq!(
                 supervisors.endpoints[&id].next_attempt,
-                Some(expired + Duration::from_secs(120))
+                Some(expired + MAX_RETRY_DELAY)
             );
             assert_eq!(supervisors.endpoints[&id].attempts, 11);
         }
