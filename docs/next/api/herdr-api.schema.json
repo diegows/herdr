@@ -5251,6 +5251,55 @@
           "type": "object"
         },
         {
+          "description": "Close a tab's processes and keep it listed; `tab.focus` reopens it.",
+          "properties": {
+            "method": {
+              "const": "tab.suspend",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/schemas/request/$defs/TabTarget"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "method": {
+              "const": "tab.discard_suspended",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/schemas/request/$defs/TabTarget"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "method": {
+              "const": "tab.list_suspended",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/schemas/request/$defs/EmptyParams"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "method": {
               "const": "agent.list",
@@ -9448,6 +9497,25 @@
             },
             {
               "properties": {
+                "tabs": {
+                  "items": {
+                    "$ref": "#/schemas/success_response/$defs/SuspendedTabInfo"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "const": "suspended_tab_list",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "tabs"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
                 "agent": {
                   "$ref": "#/schemas/success_response/$defs/AgentInfo"
                 },
@@ -10542,6 +10610,41 @@
             "down"
           ],
           "type": "string"
+        },
+        "SuspendedTabInfo": {
+          "properties": {
+            "agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "suspended_at_ms": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tab_id": {
+              "type": "string"
+            },
+            "workspace_id": {
+              "type": "string"
+            },
+            "workspace_label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "tab_id",
+            "workspace_id",
+            "workspace_label",
+            "label",
+            "suspended_at_ms"
+          ],
+          "type": "object"
         },
         "TabInfo": {
           "properties": {

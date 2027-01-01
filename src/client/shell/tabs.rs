@@ -49,7 +49,10 @@ pub(crate) fn render_tab_bar(
             .saturating_sub(TAB_SCROLL_BUTTON_WIDTH.saturating_mul(2))
             .saturating_sub(gap_width)
     } else {
-        content.width.saturating_sub(new_tab_width).saturating_sub(gap_width)
+        content
+            .width
+            .saturating_sub(new_tab_width)
+            .saturating_sub(gap_width)
     };
     let max_scroll = max_tab_scroll(&desired_widths, available);
     if !overflow {

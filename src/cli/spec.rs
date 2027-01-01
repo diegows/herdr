@@ -300,6 +300,14 @@ fn tab_command() -> Command {
                 .arg(required("label", "LABEL").num_args(1..)),
         )
         .subcommand(id_command("close", "tab_id", "Close a tab"))
+        .subcommand(id_command(
+            "suspend",
+            "tab_id",
+            "Close a tab's processes and keep it listed",
+        ))
+        .subcommand(id_command("resume", "tab_id", "Reopen a suspended tab"))
+        .subcommand(id_command("discard", "tab_id", "Forget a suspended tab"))
+        .subcommand(Command::new("suspended").about("List suspended tabs"))
 }
 
 fn notification_command() -> Command {

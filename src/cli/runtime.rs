@@ -70,6 +70,24 @@ pub(super) fn tab_close(tab_id: String) -> std::io::Result<i32> {
     print_method_response("cli:tab:close", Method::TabClose(TabTarget { tab_id }))
 }
 
+pub(super) fn tab_suspend(tab_id: String) -> std::io::Result<i32> {
+    print_method_response("cli:tab:suspend", Method::TabSuspend(TabTarget { tab_id }))
+}
+
+pub(super) fn tab_discard_suspended(tab_id: String) -> std::io::Result<i32> {
+    print_method_response(
+        "cli:tab:discard",
+        Method::TabDiscardSuspended(TabTarget { tab_id }),
+    )
+}
+
+pub(super) fn tab_list_suspended() -> std::io::Result<i32> {
+    print_method_response(
+        "cli:tab:suspended",
+        Method::TabListSuspended(crate::api::schema::EmptyParams::default()),
+    )
+}
+
 pub(super) fn worktree_list(params: WorktreeListParams) -> std::io::Result<i32> {
     print_method_response("cli:worktree:list", Method::WorktreeList(params))
 }

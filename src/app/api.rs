@@ -9,6 +9,7 @@ mod panes;
 pub(crate) mod plugins;
 pub(super) mod responses;
 mod session;
+mod suspend;
 mod tabs;
 mod workspaces;
 mod worktrees;
@@ -1112,6 +1113,11 @@ impl App {
             Method::TabRename(params) => return self.handle_tab_rename(request.id, params),
             Method::TabMove(params) => return self.handle_tab_move(request.id, params),
             Method::TabClose(target) => return self.handle_tab_close(request.id, target),
+            Method::TabSuspend(target) => return self.handle_tab_suspend(request.id, target),
+            Method::TabDiscardSuspended(target) => {
+                return self.handle_tab_discard_suspended(request.id, target)
+            }
+            Method::TabListSuspended(_) => return self.handle_tab_list_suspended(request.id),
             Method::AgentList(_) => return self.handle_agent_list(request.id),
             Method::AgentGet(target) => return self.handle_agent_get(request.id, target),
             Method::AgentFocus(target) => return self.handle_agent_focus(request.id, target),

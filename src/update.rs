@@ -2106,7 +2106,8 @@ fn homebrew_cellar_keg_root(path: &Path) -> Option<PathBuf> {
 // ---------------------------------------------------------------------------
 
 /// Diego's custom build refuses to replace itself with a stock release.
-pub(crate) const CUSTOM_BUILD_UPDATE_REFUSAL: &str = "self-update is disabled in this custom Herdr build (branch diegows-sidebar): \
+pub(crate) const CUSTOM_BUILD_UPDATE_REFUSAL: &str =
+    "self-update is disabled in this custom Herdr build (branch diegows-sidebar): \
 a stock release would drop the sidebar patches. Upgrade by rebasing the patches and running \
 hosts/mac/herdr/custom-build/build-install.sh in diegows-os (--revert puts stock Herdr back)";
 

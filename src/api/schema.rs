@@ -115,6 +115,13 @@ pub enum Method {
     TabMove(TabMoveParams),
     #[serde(rename = "tab.close")]
     TabClose(TabTarget),
+    /// Close a tab's processes and keep it listed; `tab.focus` reopens it.
+    #[serde(rename = "tab.suspend")]
+    TabSuspend(TabTarget),
+    #[serde(rename = "tab.discard_suspended")]
+    TabDiscardSuspended(TabTarget),
+    #[serde(rename = "tab.list_suspended")]
+    TabListSuspended(EmptyParams),
     #[serde(rename = "agent.list")]
     AgentList(EmptyParams),
     #[serde(rename = "agent.get")]

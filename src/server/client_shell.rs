@@ -275,6 +275,18 @@ pub(super) fn snapshot_with_completions(
         panes,
         agents,
         commands: app.client_shell_command_manifest(),
+        suspended_tabs: app
+            .state
+            .suspended_tabs
+            .iter()
+            .map(|tab| protocol::ClientShellSuspendedTab {
+                tab_id: tab.tab_id.clone(),
+                workspace_label: tab.workspace_label.clone(),
+                label: tab.label.clone(),
+                agent: tab.agent.clone(),
+                suspended_at_ms: tab.suspended_at_ms,
+            })
+            .collect(),
     };
     (shell, completions)
 }

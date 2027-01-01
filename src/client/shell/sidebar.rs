@@ -446,6 +446,8 @@ pub(crate) fn render_sidebar(
         }
     }
 
+    let detail_area =
+        super::suspended_sidebar::render(buffer, detail_area, state.endpoints, config, hits);
     super::render_agent_panel(
         buffer,
         detail_area,

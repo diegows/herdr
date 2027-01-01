@@ -233,6 +233,7 @@ impl HeadlessServer {
                 | Method::PaneMove(_)
                 | Method::PaneSplit(_)
                 | Method::TabClose(_)
+                | Method::TabSuspend(_)
                 | Method::TabCreate(_)
                 | Method::WorkspaceClose(_)
                 | Method::WorkspaceCreate(_)
@@ -267,6 +268,7 @@ impl HeadlessServer {
                 | Method::PaneSwap(_)
                 | Method::PaneZoom(_)
                 | Method::TabClose(_)
+                | Method::TabSuspend(_)
                 | Method::TabCreate(_)
                 | Method::TabFocus(_)
                 | Method::TabMove(_)
@@ -300,6 +302,7 @@ impl HeadlessServer {
                 | Method::PaneSwap(_)
                 | Method::PaneZoom(_)
                 | Method::TabClose(_)
+                | Method::TabSuspend(_)
                 | Method::TabCreate(_)
                 | Method::TabFocus(_)
                 | Method::WorkspaceClose(_)
@@ -347,6 +350,7 @@ impl HeadlessServer {
                 true
             }
             api::schema::Method::TabFocus(target) => {
+                self.app.resume_suspended_tab(&target.tab_id);
                 self.focus_shell_client_on_tab(client_id, &target.tab_id)
             }
             api::schema::Method::PaneFocus(target) => self
@@ -826,6 +830,7 @@ impl HeadlessServer {
                     })
                 }),
             api::schema::Method::TabFocus(params) => {
+                self.app.resume_suspended_tab(&params.tab_id);
                 self.app
                     .parse_tab_id(&params.tab_id)
                     .map(|(workspace_index, tab_index)| crate::ui::TabSurfaceTarget {

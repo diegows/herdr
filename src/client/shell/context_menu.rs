@@ -48,8 +48,16 @@ impl ClientContextMenuOverlay {
             ClientContextMenuTarget::Tab { .. } => vec![
                 item("New tab", Action::NewTab),
                 item("Rename", Action::Rename),
+                item("Suspend", Action::Suspend),
                 item("Close", Action::Close),
             ],
+            ClientContextMenuTarget::SuspendedTab { removable, .. } => {
+                let mut items = vec![item("Resume", Action::Resume)];
+                if *removable {
+                    items.push(item("Remove from list", Action::DiscardSuspended));
+                }
+                items
+            }
             ClientContextMenuTarget::Pane {
                 source_pane_id,
                 has_manual_label,
@@ -201,6 +209,26 @@ impl ClientShellState {
                 tab_id,
                 workspace_id,
             } => self.activate_tab_context_action(tab_id, workspace_id, action, outcome),
+            ClientContextMenuTarget::SuspendedTab {
+                endpoint_id,
+                tab_id,
+                ..
+            } => match action {
+                ClientContextMenuAction::Resume => {
+                    self.focus_or_activate(
+                        endpoint_id,
+                        ClientEndpointFocusTarget::Tab(tab_id),
+                        outcome,
+                    );
+                }
+                ClientContextMenuAction::DiscardSuspended => self.push_endpoint_method(
+                    crate::api::schema::Method::TabDiscardSuspended(
+                        crate::api::schema::TabTarget { tab_id },
+                    ),
+                    outcome,
+                ),
+                _ => {}
+            },
             ClientContextMenuTarget::Pane {
                 pane_id,
                 workspace_id,
@@ -288,6 +316,10 @@ impl ClientShellState {
     ) {
         use crate::api::schema::{Method, TabTarget};
 
+        if action == ClientContextMenuAction::Suspend {
+            self.request_tab_suspend(tab_id, outcome);
+            return;
+        }
         self.push_endpoint_method(
             Method::TabFocus(TabTarget {
                 tab_id: tab_id.clone(),

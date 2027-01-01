@@ -130,6 +130,8 @@ impl App {
     }
 
     pub(super) fn handle_tab_focus(&mut self, id: String, target: TabTarget) -> String {
+        // Focusing a suspended tab reopens it.
+        self.resume_suspended_tab(&target.tab_id);
         let Some((ws_idx, tab_idx)) = self.parse_tab_id(&target.tab_id) else {
             return tab_not_found(id, &target.tab_id);
         };

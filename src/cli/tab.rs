@@ -15,6 +15,10 @@ pub(super) fn run_tab_command(args: &[String]) -> std::io::Result<i32> {
         "focus" => tab_focus(&args[1..]),
         "rename" => tab_rename(&args[1..]),
         "close" => tab_close(&args[1..]),
+        "suspend" => tab_by_id(&args[1..], "suspend", super::runtime::tab_suspend),
+        "resume" => tab_by_id(&args[1..], "resume", super::runtime::tab_focus),
+        "discard" => tab_by_id(&args[1..], "discard", super::runtime::tab_discard_suspended),
+        "suspended" => super::runtime::tab_list_suspended(),
         "help" | "--help" | "-h" => {
             print_tab_help();
             Ok(0)
@@ -161,6 +165,18 @@ fn tab_rename(args: &[String]) -> std::io::Result<i32> {
     })
 }
 
+fn tab_by_id(
+    args: &[String],
+    name: &str,
+    run: fn(String) -> std::io::Result<i32>,
+) -> std::io::Result<i32> {
+    let [raw_tab_id] = args else {
+        eprintln!("usage: herdr tab {name} <tab_id>");
+        return Ok(2);
+    };
+    run(super::normalize_tab_id(raw_tab_id))
+}
+
 fn tab_close(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_tab_id) = args.first() else {
         eprintln!("usage: herdr tab close <tab_id>");
@@ -184,4 +200,8 @@ fn print_tab_help() {
     eprintln!("  herdr tab focus <tab_id>");
     eprintln!("  herdr tab rename <tab_id> <label>");
     eprintln!("  herdr tab close <tab_id>");
+    eprintln!("  herdr tab suspend <tab_id>");
+    eprintln!("  herdr tab resume <tab_id>");
+    eprintln!("  herdr tab discard <tab_id>");
+    eprintln!("  herdr tab suspended");
 }

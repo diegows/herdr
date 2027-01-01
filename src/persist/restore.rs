@@ -308,7 +308,12 @@ fn restore_with_imports_and_failures(
             workspaces.push(workspace);
         }
     }
-    crate::workspace::reserve_workspace_ids(&workspaces);
+    crate::workspace::reserve_workspace_ids(
+        workspaces
+            .iter()
+            .map(|workspace| workspace.id.as_str())
+            .chain(snapshot.suspended_tabs.iter().map(|tab| tab.workspace_id())),
+    );
     ((workspaces, terminals, terminal_runtimes), failed_imports)
 }
 
@@ -1567,6 +1572,7 @@ mod tests {
             sidebar_width: None,
             sidebar_section_split: None,
             collapsed_space_keys: Default::default(),
+            suspended_tabs: Vec::new(),
         };
         let (events, _event_rx) = mpsc::channel(4);
 
@@ -1662,6 +1668,7 @@ mod tests {
             sidebar_width: None,
             sidebar_section_split: None,
             collapsed_space_keys: Default::default(),
+            suspended_tabs: Vec::new(),
         };
         let (events, _event_rx) = mpsc::channel(4);
 
@@ -1771,6 +1778,7 @@ mod tests {
             sidebar_width: None,
             sidebar_section_split: None,
             collapsed_space_keys: Default::default(),
+            suspended_tabs: Vec::new(),
         };
         let (events, _event_rx) = mpsc::channel(4);
 
@@ -1883,6 +1891,7 @@ mod tests {
             sidebar_width: None,
             sidebar_section_split: None,
             collapsed_space_keys: Default::default(),
+            suspended_tabs: Vec::new(),
         };
         let (events, _event_rx) = mpsc::channel(4);
 
@@ -2223,6 +2232,7 @@ mod tests {
             sidebar_width: Some(26),
             sidebar_section_split: Some(0.5),
             collapsed_space_keys: Default::default(),
+            suspended_tabs: Vec::new(),
         };
         history.layout_fingerprint = super::super::snapshot::layout_fingerprint(&snapshot);
         (snapshot, history)

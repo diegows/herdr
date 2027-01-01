@@ -1108,6 +1108,10 @@ impl ClientShellState {
             }
             if let Some(pane_id) = target.pane_id {
                 crate::api::schema::Method::PaneClose(crate::api::schema::PaneTarget { pane_id })
+            } else if confirm.suspend {
+                crate::api::schema::Method::TabSuspend(crate::api::schema::TabTarget {
+                    tab_id: target.tab_id,
+                })
             } else {
                 crate::api::schema::Method::TabClose(crate::api::schema::TabTarget {
                     tab_id: target.tab_id,
@@ -1208,6 +1212,7 @@ impl ClientShellState {
                 workspace_id,
                 close_group: closes_group,
                 tab_target,
+                suspend: false,
                 title: if closes_group {
                     "Close worktree group?".to_owned()
                 } else {

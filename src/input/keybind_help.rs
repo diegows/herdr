@@ -89,6 +89,7 @@ pub(crate) fn keybind_help_groups(
                     "first pinned agent",
                 ),
                 entry(binding_label(&keybinds.search_agents), "search agents"),
+                entry(binding_label(&keybinds.suspend_tab), "suspend tab"),
                 entry(binding_label(&keybinds.detach), "detach"),
                 entry(binding_label(&keybinds.reload_config), "reload config"),
                 entry(

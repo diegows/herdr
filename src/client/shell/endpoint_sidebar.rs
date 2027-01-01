@@ -569,6 +569,8 @@ pub(super) fn render_expanded(
             }),
         );
     }
+    let detail_area =
+        super::suspended_sidebar::render(buffer, detail_area, state.endpoints, config, hits);
     super::endpoint_agents::render_expanded(
         buffer,
         detail_area,

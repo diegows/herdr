@@ -12,7 +12,7 @@ use crate::workspace::Workspace;
 pub(super) const SNAPSHOT_VERSION: u32 = 3;
 
 /// Serializable snapshot of the entire herdr session.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SessionSnapshot {
     /// Format version — used to detect incompatible changes.
     #[serde(default)]
@@ -26,9 +26,27 @@ pub struct SessionSnapshot {
     pub sidebar_section_split: Option<f32>,
     #[serde(default)]
     pub collapsed_space_keys: std::collections::HashSet<String>,
+    /// Tabs the user suspended, oldest first. Older versions ignore them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suspended_tabs: Vec<super::SuspendedTab>,
 }
 
-#[derive(Serialize, Deserialize)]
+impl SessionSnapshot {
+    pub(crate) fn single_workspace(workspace: WorkspaceSnapshot) -> Self {
+        Self {
+            version: SNAPSHOT_VERSION,
+            workspaces: vec![workspace],
+            active: Some(0),
+            selected: 0,
+            sidebar_width: None,
+            sidebar_section_split: None,
+            collapsed_space_keys: std::collections::HashSet::new(),
+            suspended_tabs: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SessionHistorySnapshot {
     /// Format version follows the matching session snapshot version.
     #[serde(default)]
@@ -38,17 +56,17 @@ pub struct SessionHistorySnapshot {
     pub workspaces: Vec<WorkspaceHistorySnapshot>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct WorkspaceHistorySnapshot {
     pub tabs: Vec<TabHistorySnapshot>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct TabHistorySnapshot {
     pub panes: HashMap<u32, PaneHistorySnapshot>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct WorkspaceSnapshot {
     #[serde(default)]
     pub id: Option<String>,
@@ -83,7 +101,7 @@ struct LegacyWorkspaceSnapshot {
     root_pane: Option<u32>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct TabSnapshot {
     #[serde(default)]
     pub custom_name: Option<String>,
@@ -96,7 +114,7 @@ pub struct TabSnapshot {
     pub root_pane: Option<u32>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct PaneSnapshot {
     pub cwd: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -128,14 +146,14 @@ pub struct PaneAgentSessionSnapshot {
     pub value: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct PaneHistorySnapshot {
     pub ansi: String,
     pub lines: usize,
 }
 
 /// Serializable BSP tree.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub enum LayoutSnapshot {
     Pane(u32),
     Split {
@@ -146,7 +164,7 @@ pub enum LayoutSnapshot {
     },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub enum DirectionSnapshot {
     Horizontal,
     Vertical,
@@ -195,6 +213,8 @@ struct RawSessionSnapshot {
     sidebar_section_split: Option<f32>,
     #[serde(default)]
     collapsed_space_keys: std::collections::HashSet<String>,
+    #[serde(default)]
+    suspended_tabs: Vec<super::SuspendedTab>,
 }
 
 fn migrate_snapshot(raw: RawSessionSnapshot) -> Result<SessionSnapshot, String> {
@@ -210,6 +230,7 @@ fn migrate_snapshot(raw: RawSessionSnapshot) -> Result<SessionSnapshot, String> 
         sidebar_width: raw.sidebar_width,
         sidebar_section_split: raw.sidebar_section_split,
         collapsed_space_keys: raw.collapsed_space_keys,
+        suspended_tabs: raw.suspended_tabs,
     })
 }
 
@@ -281,7 +302,30 @@ pub fn capture(
         sidebar_width: None,
         sidebar_section_split: None,
         collapsed_space_keys: std::collections::HashSet::new(),
+        suspended_tabs: Vec::new(),
     }
+}
+
+/// The workspace reduced to one of its tabs, for suspending that tab.
+pub(crate) fn capture_single_tab(
+    ws: &Workspace,
+    tab_idx: usize,
+    terminals: &std::collections::HashMap<
+        crate::terminal::TerminalId,
+        crate::terminal::TerminalState,
+    >,
+    terminal_runtimes: &TerminalRuntimeRegistry,
+) -> Option<WorkspaceSnapshot> {
+    let tab = ws.tabs.get(tab_idx)?;
+    let mut snapshot = capture_workspace(ws, terminals, terminal_runtimes);
+    snapshot.tabs = vec![snapshot.tabs.swap_remove(tab_idx)];
+    snapshot.public_tab_numbers = vec![tab.number];
+    snapshot.active_tab = 0;
+    let panes = &snapshot.tabs[0].panes;
+    snapshot
+        .public_pane_numbers
+        .retain(|pane_id, _| panes.contains_key(pane_id));
+    Some(snapshot)
 }
 
 fn capture_workspace(
@@ -663,6 +707,7 @@ mod tests {
             sidebar_width: Some(26),
             sidebar_section_split: Some(0.5),
             collapsed_space_keys: std::collections::HashSet::new(),
+            suspended_tabs: Vec::new(),
         };
         let json = serde_json::to_string(&snap).unwrap();
         let restored = parse_snapshot(&json).unwrap();
@@ -752,6 +797,7 @@ mod tests {
             sidebar_width: Some(26),
             sidebar_section_split: Some(0.5),
             collapsed_space_keys: std::collections::HashSet::new(),
+            suspended_tabs: Vec::new(),
             version: SNAPSHOT_VERSION,
         };
 
@@ -1453,6 +1499,7 @@ mod tests {
             sidebar_width: Some(26),
             sidebar_section_split: Some(0.5),
             collapsed_space_keys: std::collections::HashSet::new(),
+            suspended_tabs: Vec::new(),
         };
 
         let json = serde_json::to_string(&snap).unwrap();

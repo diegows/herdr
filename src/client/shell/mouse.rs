@@ -1854,6 +1854,12 @@ impl ClientShellState {
                     outcome.repaint = true;
                     return;
                 }
+                if self.open_suspended_tab_context_menu(mouse.column, mouse.row)
+                    || self.open_agent_tab_context_menu(mouse.column, mouse.row)
+                {
+                    outcome.repaint = true;
+                    return;
+                }
                 let pane_id = self
                     .hits
                     .panes
@@ -2142,7 +2148,9 @@ impl ClientShellState {
                     self.tab_press = Some(tab_press);
                     return;
                 }
-                if self.handle_endpoint_agent_click(point, outcome) {
+                if self.handle_suspended_tab_click(point, outcome)
+                    || self.handle_endpoint_agent_click(point, outcome)
+                {
                     return;
                 }
                 let agent_pane_id = self

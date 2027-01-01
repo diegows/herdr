@@ -97,6 +97,7 @@ pub(super) struct ShellHitMap {
     pub(super) pane_splits: Vec<PaneSplitHit>,
     pub(super) agents: Vec<(Rect, String)>,
     pub(super) endpoint_agents: Vec<(Rect, ClientEndpointId, String)>,
+    pub(super) suspended_tabs: Vec<(Rect, ClientEndpointId, String)>,
     pub(super) agent_body: Rect,
     pub(super) agent_scrollbar: Rect,
     pub(super) agent_scroll_metrics: Option<crate::pane::ScrollMetrics>,
@@ -527,6 +528,9 @@ pub(super) enum ClientContextMenuAction {
     Zoom,
     ToggleRightClickPassthrough,
     ClosePane,
+    Suspend,
+    Resume,
+    DiscardSuspended,
 }
 
 #[derive(Debug)]
@@ -542,6 +546,12 @@ pub(super) enum ClientContextMenuTarget {
     Tab {
         tab_id: String,
         workspace_id: String,
+    },
+    SuspendedTab {
+        endpoint_id: ClientEndpointId,
+        tab_id: String,
+        /// Only the active machine takes requests that do not focus.
+        removable: bool,
     },
     Pane {
         pane_id: String,
@@ -577,6 +587,8 @@ pub(super) struct ClientConfirmCloseOverlay {
     pub(super) workspace_id: String,
     pub(super) close_group: bool,
     pub(super) tab_target: Option<ClientTabCloseConfirmation>,
+    /// Suspend the tab instead of closing it.
+    pub(super) suspend: bool,
     pub(super) title: String,
     pub(super) detail: String,
 }

@@ -948,6 +948,18 @@ pub struct ClientShellSnapshot {
     pub panes: Vec<ClientShellPane>,
     pub agents: Vec<ClientShellAgent>,
     pub commands: Vec<ClientShellCommand>,
+    /// Tabs without processes that `tab.focus` reopens; empty on older servers.
+    #[serde(default)]
+    pub suspended_tabs: Vec<ClientShellSuspendedTab>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientShellSuspendedTab {
+    pub tab_id: String,
+    pub workspace_label: String,
+    pub label: String,
+    pub agent: Option<String>,
+    pub suspended_at_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2864,6 +2876,7 @@ mod tests {
                 action: ClientShellCommandAction::Shell,
                 description: Some("deploy".into()),
             }],
+            suspended_tabs: Vec::new(),
         }));
         let encoded = bincode::serde::encode_to_vec(&msg, bincode::config::standard()).unwrap();
         let (decoded, _): (ServerMessage, _) =
