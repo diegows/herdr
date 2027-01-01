@@ -904,7 +904,9 @@ impl RemoteSsh {
                 // fresh connection, which cannot prove that reuse worked.
                 command.arg("-o").arg("ProxyCommand=false");
             }
-            command.arg("-T").arg(&self.target).arg("exit");
+            // Bare `exit` returns the status the shell startup files left
+            // behind, which would read as a failed connection.
+            command.arg("-T").arg(&self.target).arg("exit 0");
             let output =
                 self.bounded_control_output(command, NONINTERACTIVE_SSH_COMMAND_TIMEOUT)?;
             if output.status.success() {
